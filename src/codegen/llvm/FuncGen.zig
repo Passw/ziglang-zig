@@ -2071,6 +2071,43 @@ fn airArrayToVector(fg: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder.
     return vector;
 }
 
+fn buildVectorToArray(fg: *FuncGen, vector: Builder.Value, vector_ty: Type, elem_ty: Type, array_ty: Type) Allocator.Error!Builder.Value {
+    const o = fg.object;
+    const zcu = o.zcu;
+
+    assert(vector_ty.vectorLen(zcu) == array_ty.arrayLen(zcu));
+    assert(vector_ty.childType(zcu).toIntern() == elem_ty.toIntern());
+
+    // A by-ref vector is lowered as `[n x T]` with the same element representation as the array,
+    // so the operand is already the result.
+    if (isByRef(vector_ty, zcu)) return vector;
+
+    // Arrays are by-ref, so lower as a memory type and return a pointer to the alloca.
+    const llvm_array_ty = try o.lowerType(array_ty, .in_memory);
+
+    // Allocate with vector alignment so the vector store below is properly aligned.
+    const alloca = try fg.buildAlloca(llvm_array_ty, vector_ty.abiAlignment(zcu).toLlvm());
+
+    if ((try o.lowerType(elem_ty, .memory_access)) == (try o.lowerType(elem_ty, .as_value)) and
+        // f80 has an unusual in-memory representation with padding bytes, so is
+        // not eligible for this optimization
+        !(elem_ty.isRuntimeFloat() and elem_ty.floatBits(zcu.getTarget()) == 80))
+    {
+        try fg.store(alloca, .none, vector, vector_ty, .normal);
+    } else {
+        // Fallback: element-wise extraction into alloca.
+        const elem_size = elem_ty.abiSize(zcu);
+        for (0..@intCast(array_ty.arrayLen(zcu))) |elem_index| {
+            const index_val = try o.builder.intValue(.i32, elem_index);
+            const elem = try fg.wip.extractElement(vector, index_val, "");
+            const elem_ptr = try fg.ptraddScaled(alloca, index_val, elem_size);
+            try fg.store(elem_ptr, .none, elem, elem_ty, .normal);
+        }
+    }
+
+    return alloca;
+}
+
 fn airFloatFromInt(fg: *FuncGen, inst: Air.Inst.Index) TodoError!Builder.Value {
     const o = fg.object;
     const zcu = o.zcu;
