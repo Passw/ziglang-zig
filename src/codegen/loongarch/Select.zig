@@ -433,6 +433,14 @@ pub const Value = struct {
             };
         }
 
+        pub fn constantValue(vi: Value.Index, isel: *Select) ?Constant {
+            const value = vi.get(isel);
+            return switch (value.flags.parent_tag) {
+                .constant => value.parent_payload.constant,
+                else => null,
+            };
+        }
+
         pub fn valueRoot(initial_vi: Value.Index, isel: *Select) struct { u64, Value.Index } {
             var offset: u64 = 0;
             var vi = initial_vi;
@@ -1334,6 +1342,24 @@ pub const Value = struct {
         /// Materializes a value
         fn mat(vi: Value.Index, isel: *Select, opts: MatOptions) codegen.Error!Mat {
             const mat_size = @min(opts.size, @as(u32, @intCast(vi.size(isel) - opts.offset)));
+
+            // Short-circuit constant zeros to $r0
+            if (vi.constantValue(isel)) |constant| {
+                const zcu = isel.pt.zcu;
+                // TODO match more cases, e.g. a struct with all fields being zero, floats
+                if (mat_size <= isel.gprSize() and !constant.isUndef(zcu) and constant.getUnsignedInt(zcu) == 0) {
+                    tracking_log.debug("{f}[{d}..{d}] -> $zero (mat, shortcut)", .{ vi, opts.offset, opts.offset + mat_size - 1 });
+                    return .{
+                        .vi = vi,
+                        .location = .{ .register = .{ .reg = .zero, .mod = .integer } },
+                        .offset = 0,
+                        .size = mat_size,
+                        .extension = .zero_ext,
+                        .full = false,
+                    };
+                }
+            }
+
             const loc_pref = if (opts.extension == .garbage)
                 opts.pref
             else switch (opts.pref) {
