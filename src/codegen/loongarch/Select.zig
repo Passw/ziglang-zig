@@ -5809,15 +5809,16 @@ const RegLock = struct {
 };
 
 fn lockReg(isel: *Select, reg: Register) RegLock {
-    assert(reg != Register.zero);
-    const live_vi = isel.live_registers.getPtr(reg);
-    assert(live_vi.* == .free);
-    live_vi.* = .allocating;
+    if (reg != Register.zero) {
+        const live_vi = isel.live_registers.getPtr(reg);
+        assert(live_vi.* == .free);
+        live_vi.* = .allocating;
+    }
     return .{ .reg = reg };
 }
 
 fn tryLockReg(isel: *Select, reg: Register) RegLock {
-    assert(reg != Register.zero);
+    if (reg == Register.zero) return .empty;
     const live_vi = isel.live_registers.getPtr(reg);
     switch (live_vi.*) {
         _ => {
@@ -5837,6 +5838,10 @@ fn freeReg(isel: *Select, reg: Register) void {
     const live_vi = isel.live_registers.getPtr(reg);
     assert(live_vi.* == .allocating);
     live_vi.* = .free;
+}
+
+fn isRegLocked(isel: *Select, reg: Register) bool {
+    return reg == Register.zero or isel.live_registers.get(reg) == .allocating;
 }
 
 /// A snapshot of unresolved locations.
@@ -6116,8 +6121,8 @@ fn moveReg(
 ) !void {
     if (dst_ra.reg == src_ra.reg and dst_bit_off == src_bit_off) return;
     if (bit_size == 0) return;
-    assert(init_dst_prot != .preserved or (isel.live_registers.get(dst_ra.reg) == .allocating));
-    assert(isel.live_registers.get(src_ra.reg) == .allocating);
+    assert(init_dst_prot != .preserved or isel.isRegLocked(dst_ra.reg));
+    assert(isel.isRegLocked(src_ra.reg));
 
     const dst_ra_bit_size = dst_ra.mod.bitSize(isel.target);
     const src_ra_bit_size = src_ra.mod.bitSize(isel.target);
@@ -6389,7 +6394,7 @@ fn elemPtr(
     elem_size: u64,
     index_vi: Value.Index,
 ) !void {
-    assert(isel.live_registers.get(base_reg) == .allocating);
+    assert(isel.isRegLocked(base_reg));
     wip_mir_log.debug("  | # elemPtr {t} = {t} {s} {f} * {d} (= 0b{b})", .{ rd, base_reg, switch (op) {
         .add => "+",
         .sub => "-",
@@ -7632,7 +7637,7 @@ const call = struct {
                 isel.gprSize(),
                 .{ .dst_prot = .preserved },
             );
-        } else unreachable;
+        }
     }
     fn finishParams(isel: *Select) !void {
         // Free parameter registers
