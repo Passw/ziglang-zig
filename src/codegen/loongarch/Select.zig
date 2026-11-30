@@ -257,18 +257,10 @@ pub const Value = struct {
         };
     };
 
-    pub const Location = union(enum(u1)) {
+    pub const Location = union(enum(u2)) {
+        none,
         register: Register.Alias,
         stack_slot: Indirect,
-
-        pub const unallocated: Location = .{ .register = .zero };
-
-        pub inline fn isUnallocated(loc: Location) bool {
-            return switch (loc) {
-                .register => |ra| ra.reg == Register.zero,
-                else => false,
-            };
-        }
 
         fn tryLock(loc: Location, isel: *Select) RegLock {
             return if (loc.asRegister()) |reg| isel.tryLockReg(reg) else .empty;
@@ -276,7 +268,7 @@ pub const Value = struct {
 
         pub fn asRegisterAlias(loc: Location) ?Register.Alias {
             return switch (loc) {
-                .register => |ra| if (ra.reg == Register.zero) null else ra,
+                .register => |ra| ra,
                 else => null,
             };
         }
@@ -293,8 +285,8 @@ pub const Value = struct {
         }
 
         pub fn format(loc: Location, w: *std.Io.Writer) std.Io.Writer.Error!void {
-            if (loc.isUnallocated()) return w.writeAll("unallocated");
             switch (loc) {
+                .none => try w.writeAll("unallocated"),
                 inline else => |loc_pl| try loc_pl.format(w),
             }
         }
@@ -590,11 +582,9 @@ pub const Value = struct {
             };
         }
 
-        pub fn location(vi: Value.Index, isel: *Select) ?Location {
+        pub fn location(vi: Value.Index, isel: *Select) Location {
             return switch (vi.locationInfo(isel)) {
-                .small => |loc| if (loc.flags.location_tag == .register and loc.location_payload.register.reg == Register.zero)
-                    null
-                else switch (loc.flags.location_tag) {
+                .small => |loc| switch (loc.flags.location_tag) {
                     inline else => |tag| @unionInit(
                         Location,
                         @tagName(tag),
@@ -602,57 +592,59 @@ pub const Value = struct {
                     ),
                 },
                 .large => |loc| if (loc.stack_slot == Indirect.unallocated)
-                    null
+                    .none
                 else
                     .{ .stack_slot = loc.stack_slot },
-                .extreme => null,
+                .extreme => .none,
             };
         }
 
         pub fn register(vi: Value.Index, isel: *Select) ?Register.Alias {
-            return switch (vi.location(isel) orelse return null) {
+            return switch (vi.location(isel)) {
                 .register => |ra| ra,
-                .stack_slot => null,
+                else => null,
             };
         }
 
         pub fn stackSlot(vi: Value.Index, isel: *Select) ?Indirect {
-            return switch (vi.location(isel) orelse return null) {
-                .register => null,
+            return switch (vi.location(isel)) {
+                else => null,
                 .stack_slot => |slot| slot,
             };
         }
 
         /// Takes the expected location. Registers are free.
-        fn takeLocation(vi: Value.Index, isel: *Select) ?Location {
+        fn takeLocation(vi: Value.Index, isel: *Select) Location {
             const value = vi.get(isel);
             return switch (value.flags.location_tag) {
                 .small => loc: {
                     const loc = vi.smallLocation(isel);
-                    if (loc.isUnallocated()) break :loc null;
-                    if (loc.asRegister()) |reg| {
-                        const live_vi = isel.live_registers.getPtr(reg);
-                        assert(live_vi.* == vi);
-                        live_vi.* = .free;
+                    switch (loc) {
+                        .none, .stack_slot => {},
+                        .register => |reg| {
+                            const live_vi = isel.live_registers.getPtr(reg.reg);
+                            assert(live_vi.* == vi);
+                            live_vi.* = .free;
+                        },
                     }
-                    vi.setSmallLocation(isel, .unallocated);
+                    vi.setSmallLocation(isel, .none);
                     break :loc loc;
                 },
                 .large => loc: {
                     const stack_slot = value.location_payload.large.stack_slot;
-                    if (stack_slot == Indirect.unallocated) break :loc null;
+                    if (stack_slot == Indirect.unallocated) break :loc .none;
                     value.location_payload.large.stack_slot = .unallocated;
                     break :loc .{ .stack_slot = stack_slot };
                 },
-                .extreme => null,
+                .extreme => .none,
             };
         }
 
         /// Takes the expected location. Registers are free and marked written.
-        fn takeLocationMarkWritten(vi: Value.Index, isel: *Select) ?Location {
-            const maybe_loc = vi.takeLocation(isel);
-            if (maybe_loc) |loc| loc.markRegWritten(isel);
-            return maybe_loc;
+        fn takeLocationMarkWritten(vi: Value.Index, isel: *Select) Location {
+            const loc = vi.takeLocation(isel);
+            loc.markRegWritten(isel);
+            return loc;
         }
 
         fn setStackSlot(vi: Value.Index, isel: *Select, new_slot: Indirect) void {
@@ -873,7 +865,7 @@ pub const Value = struct {
             override_old_ext: ?Extension,
             new_ext: Extension,
         ) !void {
-            if (vi.location(isel) == null) return;
+            if (vi.location(isel) == .none) return;
             const value = vi.get(isel);
             const old_ext = override_old_ext orelse vi.extension(isel);
             const bit_size = vi.bitSize(isel);
@@ -924,7 +916,7 @@ pub const Value = struct {
             if (def_vi.parentValue(isel)) |parent_vi|
                 try parent_vi.defChildren(isel);
             assert(def_vi.hasParts(isel));
-            if (def_vi.location(isel) == null) return;
+            if (def_vi.location(isel) == .none) return;
             wip_mir_log.debug("  | # merge children -> {f}", .{def_vi});
             const def_bit_size = def_vi.bitSize(isel);
 
@@ -951,7 +943,8 @@ pub const Value = struct {
                 }
             }
 
-            const def_loc = def_vi.takeLocationMarkWritten(isel).?;
+            const def_loc = def_vi.takeLocationMarkWritten(isel);
+            assert(def_loc != .none);
             const def_reg_lock = def_loc.tryLock(isel);
             defer def_reg_lock.unlock(isel);
             const def_ext = def_vi.extension(isel);
@@ -987,7 +980,8 @@ pub const Value = struct {
             wip_mir_log.debug("  | # derive parent -> {f}", .{def_vi});
             const parent_vi = def_vi.parentValue(isel).?;
             try def_vi.reextendAdvanced(isel, parent_vi.bitSize(isel), null, parent_vi.extension(isel));
-            const def_loc = def_vi.takeLocationMarkWritten(isel) orelse return;
+            const def_loc = def_vi.takeLocationMarkWritten(isel);
+            if (def_loc == .none) return;
             const def_offset, const def_size = def_vi.positionInParent(isel);
             const parent_mat = try parent_vi.mat(isel, .{});
             try isel.moveLoc(def_loc, 0, parent_mat.loc(), def_offset, def_size, .{
@@ -1023,8 +1017,9 @@ pub const Value = struct {
             assert(value.flags.location_tag == .small); // must fit into a register
             try vi.collectDefs(isel);
 
-            const loc = vi.takeLocationMarkWritten(isel) orelse return null;
+            const loc = vi.takeLocationMarkWritten(isel);
             switch (loc) {
+                .none => return null,
                 .register => |ra| return ra,
                 .stack_slot => |stack| {
                     const reg_mod = vi.hintModifier(isel);
@@ -1061,8 +1056,9 @@ pub const Value = struct {
         fn defStack(vi: Value.Index, isel: *Select) !?Indirect {
             try vi.reextendToPcs(isel);
             try vi.collectDefs(isel);
-            const loc = vi.takeLocationMarkWritten(isel) orelse return null;
+            const loc = vi.takeLocationMarkWritten(isel);
             switch (loc) {
+                .none => return null,
                 .register => |ra| {
                     const stack_slot = vi.allocStackSlot(isel);
                     try isel.loadReg(
@@ -1083,7 +1079,8 @@ pub const Value = struct {
         fn defUndef(vi: Value.Index, isel: *Select) !void {
             try vi.reextendToGarbage(isel);
             try vi.collectDefs(isel);
-            const loc = vi.takeLocationMarkWritten(isel) orelse return;
+            const loc = vi.takeLocationMarkWritten(isel);
+            if (loc == .none) return;
             wip_mir_log.debug("  | # undef -> {f}", .{vi});
             try isel.moveUndef(loc, vi.size(isel));
         }
@@ -1103,7 +1100,8 @@ pub const Value = struct {
             try vi.collectDefs(isel);
             if (opts.@"volatile")
                 try (try vi.mat(isel, .{})).finish(isel);
-            const loc = vi.takeLocationMarkWritten(isel) orelse return false;
+            const loc = vi.takeLocationMarkWritten(isel);
+            if (loc == .none) return false;
             wip_mir_log.debug("  | # load {f} <- [${t}, #{d}] ({d}B)", .{ vi, base_reg, offset, vi.size(isel) });
 
             const value_alignment = vi.alignment(isel);
@@ -1140,8 +1138,8 @@ pub const Value = struct {
 
             // select reextension strategy
             const ext_strat: enum { dst_to_src, src_to_dst } = ext_strat: {
-                const dst_has_loc = dst_vi.location(isel) != null;
-                const src_has_loc = src_vi.location(isel) != null;
+                const dst_has_loc = dst_vi.location(isel) != .none;
+                const src_has_loc = src_vi.location(isel) != .none;
                 if (dst_has_loc and !src_has_loc and src_vi.isSmall(isel)) break :ext_strat .src_to_dst;
                 if (src_has_loc and !dst_has_loc) break :ext_strat .dst_to_src;
                 break :ext_strat .dst_to_src; // random choice
@@ -1159,10 +1157,12 @@ pub const Value = struct {
 
             // do copy
             {
-                const loc = dst_vi.takeLocation(isel) orelse return;
+                const loc = dst_vi.takeLocation(isel);
+                if (loc == .none) return;
                 const src_mat = try src_vi.mat(isel, .{
                     .size = @intCast(copy_size),
                     .pref = switch (loc) {
+                        .none => unreachable,
                         .register => .prefer_reg,
                         .stack_slot => .prefer_stack,
                     },
@@ -1230,7 +1230,7 @@ pub const Value = struct {
                 defer layout_parts.deinit(gpa);
                 var maybe_mixed_layout_ext: ?Extension = null;
                 while (layout_walk.next()) |layout_part_vi| {
-                    if (layout_part_vi.location(isel) == null and layout_part_vi.hintRegister(isel) == null) continue;
+                    if (layout_part_vi.location(isel) == .none and layout_part_vi.hintRegister(isel) == null) continue;
                     const layout_part_offset = layout_part_vi.offsetIn(isel, layout_vi);
                     const layout_part_size = layout_part_vi.size(isel);
                     const layout_part_end_plus1 = layout_part_offset + layout_part_size;
@@ -1255,10 +1255,11 @@ pub const Value = struct {
                 } else unreachable;
 
                 const def_part_loc = if (maybe_def_addr_mat == null or def_part_vi != def_vi) def_part_loc: {
-                    break :def_part_loc def_part_vi.takeLocationMarkWritten(isel) orelse continue;
+                    break :def_part_loc def_part_vi.takeLocationMarkWritten(isel);
                 } else def_part_loc: {
                     break :def_part_loc maybe_def_addr_mat.?.loc();
                 };
+                if (def_part_loc == .none) continue;
                 const def_part_lock = def_part_loc.tryLock(isel);
                 defer def_part_lock.unlock(isel);
 
@@ -1268,12 +1269,13 @@ pub const Value = struct {
 
                     const mat_size = @min(part_end_plus1, layout_part.end_plus1) - @max(part_offset, layout_part.offset);
                     assert(mat_size != 0);
-                    const src_loc: Location = if (layout_part.vi.location(isel)) |loc|
-                        loc
-                    else if (layout_part.vi.hintRegisterAlias(isel)) |hint_ra|
-                        .{ .register = hint_ra }
-                    else
+                    const src_loc: Location = src_loc: {
+                        const loc = layout_part.vi.location(isel);
+                        if (loc != .none) break :src_loc loc;
+                        if (layout_part.vi.hintRegisterAlias(isel)) |hint_ra|
+                            break :src_loc .{ .register = hint_ra };
                         unreachable;
+                    };
                     if (opts.fill_regs) {
                         if (src_loc.asRegister()) |src_reg|
                             _ = try isel.fillReg(src_reg);
@@ -1338,23 +1340,21 @@ pub const Value = struct {
                 .none, .prefer_reg, .prefer_stack => .prefer_reg,
                 .only_reg, .only_stack => |loc_pref| loc_pref,
             };
-            var maybe_prev_loc: ?Location = null;
+            const prev_loc = vi.location(isel);
             const loc: Location, var full = loc: {
                 // Try to reuse existing location
-                if (vi.location(isel)) |loc| {
-                    maybe_prev_loc = loc;
-                    switch (loc) {
-                        .register => |loc_ra| if (opts.offset == 0 and (opts.reg_mod == .undef or opts.reg_mod == loc_ra.mod)) {
-                            switch (loc_pref) {
-                                .none, .prefer_reg, .only_reg, .prefer_stack => break :loc .{ loc, false },
-                                .only_stack => {},
-                            }
-                        },
-                        .stack_slot => switch (loc_pref) {
-                            .none, .prefer_stack, .only_stack => break :loc .{ loc, true },
-                            .prefer_reg, .only_reg => {},
-                        },
-                    }
+                switch (prev_loc) {
+                    .none => {},
+                    .register => |loc_ra| if (opts.offset == 0 and (opts.reg_mod == .undef or opts.reg_mod == loc_ra.mod)) {
+                        switch (loc_pref) {
+                            .none, .prefer_reg, .only_reg, .prefer_stack => break :loc .{ prev_loc, false },
+                            .only_stack => {},
+                        }
+                    },
+                    .stack_slot => switch (loc_pref) {
+                        .none, .prefer_stack, .only_stack => break :loc .{ prev_loc, true },
+                        .prefer_reg, .only_reg => {},
+                    },
                 }
                 if (loc_pref != .only_stack and loc_pref != .prefer_stack) {
                     // Try to allocate hint RA
@@ -1376,7 +1376,7 @@ pub const Value = struct {
                 // Use existing stack slot if cannot mat into regs
                 switch (loc_pref) {
                     .none, .prefer_stack, .only_stack => {},
-                    .prefer_reg => if (maybe_prev_loc) |loc| break :loc .{ loc, true },
+                    .prefer_reg => if (prev_loc != .none) break :loc .{ prev_loc, true },
                     .only_reg => unreachable, // too large to fit in registers
                 }
                 // Use hint stack slot
@@ -1389,13 +1389,12 @@ pub const Value = struct {
                 // Allocate on stack
                 break :loc .{ .{ .stack_slot = vi.allocStackSlot(isel) }, true };
             };
-            if (maybe_prev_loc) |prev_loc| {
-                if (std.meta.eql(loc, prev_loc)) {
-                    if (opts.extension != .garbage) {
-                        try vi.reextendAdvanced(isel, vi.bitSize(isel), null, opts.extension);
-                    }
-                    _ = vi.takeLocation(isel);
+            assert(loc != .none);
+            if (std.meta.eql(loc, prev_loc)) {
+                if (opts.extension != .garbage) {
+                    try vi.reextendAdvanced(isel, vi.bitSize(isel), null, opts.extension);
                 }
+                _ = vi.takeLocation(isel);
             }
             if (loc.asRegister()) |reg| {
                 const live_vi = isel.live_registers.getPtr(reg);
@@ -1573,7 +1572,8 @@ pub const Value = struct {
                     try value_mat.finish(isel);
                 }
 
-                if (part_vi.location(isel)) |layout_part_loc| {
+                const layout_part_loc = part_vi.location(isel);
+                if (layout_part_loc != .none) {
                     const layout_part_stack = layout_part_loc.asStackSlot().?;
                     const part_offset = part_vi.offsetIn(isel, layout_vi);
                     const part_size = part_vi.size(isel);
@@ -1626,7 +1626,8 @@ pub const Value = struct {
         fn moveTo(vi: Value.Index, isel: *Select, src_loc: Location) !void {
             if (src_loc.asRegister()) |src_reg| _ = try isel.fillReg(src_reg);
             tracking_log.debug("{f} -> {f} (move to)", .{ vi, src_loc });
-            if (vi.takeLocationMarkWritten(isel)) |dst_loc|
+            const dst_loc = vi.takeLocationMarkWritten(isel);
+            if (dst_loc != .none)
                 try isel.moveLoc(dst_loc, 0, src_loc, 0, vi.size(isel), .{
                     .dst_alignment = vi.alignment(isel),
                     .src_alignment = vi.alignment(isel),
@@ -1640,7 +1641,7 @@ pub const Value = struct {
                 }
             } else {
                 switch (src_loc) {
-                    .register => unreachable, // large values cannot be moved into a register
+                    .none, .register => unreachable, // large values cannot be moved into a register
                     .stack_slot => |src_stack| vi.setStackSlot(isel, src_stack),
                 }
             }
@@ -2117,6 +2118,7 @@ pub const Value = struct {
 
         pub fn loc(mat: *const Value.Mat) Location {
             return switch (mat.location) {
+                .none => unreachable,
                 .register => |loc_ra| .{ .register = loc_ra },
                 .stack_slot => |stack_slot| if (mat.full)
                     .{ .stack_slot = stack_slot.withOffset(@intCast(mat.offset)) }
@@ -2134,14 +2136,16 @@ pub const Value = struct {
             const value = vi.get(isel);
             tracking_log.debug("{f}[{d}..{d}] <- {f} (mat finish)", .{ vi, mat.offset, mat.offset + mat.size - 1, mat.loc() });
 
-            if (mat.location.asRegister()) |mat_reg|
+            if (mat.location.asRegister()) |mat_reg| {
+                if (mat_reg == Register.zero) return;
                 isel.freeReg(mat_reg);
+            }
 
             const offset_from_root, const root_vi = vi.valueRoot(isel);
             switch (root_vi.parent(isel)) {
                 .none => {
                     // Try to set the location as expected
-                    if (mat.full and vi.location(isel) == null) {
+                    if (mat.full and vi.location(isel) == .none) {
                         switch (value.flags.location_tag) {
                             .extreme => unreachable,
                             .small => {
@@ -2163,7 +2167,7 @@ pub const Value = struct {
                     }
 
                     // Initialize a location and copy
-                    if (vi.location(isel) == null) {
+                    if (vi.location(isel) == .none) {
                         switch (value.flags.location_tag) {
                             .extreme => unreachable,
                             .small => {
@@ -2174,7 +2178,8 @@ pub const Value = struct {
                             .large => value.location_payload.large.stack_slot = vi.allocStackSlot(isel),
                         }
                     }
-                    const vi_loc = vi.location(isel).?;
+                    const vi_loc = vi.location(isel);
+                    assert(vi_loc != .none);
                     const maybe_loc_reg = vi_loc.asRegister();
                     if (maybe_loc_reg) |loc_reg| {
                         const loc_live = isel.live_registers.getPtr(loc_reg);
@@ -2221,6 +2226,7 @@ pub const Value = struct {
                         if (bit_size == 0) break :reextend;
 
                         switch (mat.location) {
+                            .none => unreachable,
                             .register => |loc_ra| {
                                 const offset_fixup = if (mat.full) 0 else mat.offset;
                                 const reg_bits = loc_ra.mod.bitSize(isel.target);
@@ -5302,9 +5308,9 @@ fn initValueAdvanced(
                 .extension = .garbage,
                 .hint_modifier = .integer,
                 .hint_register = .zero,
-                .location_tag = .register,
+                .location_tag = .none,
             },
-            .location_payload = .{ .register = .zero },
+            .location_payload = .{ .none = {} },
         } } else if (std.math.cast(u32, size)) |size32| .{ .large = .{
             .size = size32,
             .stack_slot = .unallocated,
@@ -5479,11 +5485,8 @@ fn printValueInfo(isel: *Select, writer: *std.Io.Writer, vi: Value.Index) !void 
             if (loc_info.flags.hint_register != Register.zero) try writer.print("{s}${t}", .{ if (hints != 1) "," else "", loc_info.flags.hint_register });
 
             switch (loc_info.flags.location_tag) {
-                .register => {
-                    if (loc_info.location_payload.register.reg != Register.zero) {
-                        try writer.print(" loc={f}", .{loc_info.location_payload.register});
-                    }
-                },
+                .none => {},
+                .register => try writer.print(" loc={f}", .{loc_info.location_payload.register}),
                 .stack_slot => try writer.print(" loc={f}", .{loc_info.location_payload.stack_slot}),
             }
         },
@@ -5864,9 +5867,8 @@ const LocationSnapshot = struct {
                 .register => |captured_ra| .{ .register = captured_ra },
                 .stack_slot => |captured_stack| .{ .stack_slot = captured_stack },
             };
-            if (vi.location(isel)) |current_loc| {
-                if (std.meta.eql(captured_loc, current_loc)) continue;
-            }
+            const current_loc = vi.location(isel);
+            if (std.meta.eql(captured_loc, current_loc)) continue;
             tracking_log.debug("{f} <- {f} (snapshot merge)", .{ vi, captured_loc });
 
             if (captured_loc.asRegister()) |captured_reg| assert(try isel.fillReg(captured_reg));
@@ -5899,14 +5901,11 @@ fn takeLocationSnapshot(isel: *Select) !LocationSnapshot {
 
     for (0..isel.values.items.len) |i| {
         const vi: Value.Index = @fromBackingInt(@intCast(i));
-        if (vi.location(isel)) |vi_loc| {
-            snapshot.value_locs.set(i, switch (vi_loc) {
-                .register => |vi_ra| if (vi_ra.reg == Register.zero) .none else .{ .register = vi_ra },
-                .stack_slot => |vi_stack| .{ .stack_slot = vi_stack },
-            });
-        } else {
-            snapshot.value_locs.set(i, .none);
-        }
+        snapshot.value_locs.set(i, switch (vi.location(isel)) {
+            .none => .none,
+            .register => |vi_ra| if (vi_ra.reg == Register.zero) .none else .{ .register = vi_ra },
+            .stack_slot => |vi_stack| .{ .stack_slot = vi_stack },
+        });
     }
 
     if (std.debug.runtime_safety) {
@@ -6511,10 +6510,10 @@ fn moveLoc(
     size: u64,
     opts: MoveLocOptions,
 ) !void {
-    if (dst_loc.isUnallocated()) return;
+    if (dst_loc == .none) return;
     if (std.meta.eql(dst_loc, src_loc) and dst_off == src_off) return;
     if (size == 0) return;
-    assert(!src_loc.isUnallocated());
+    assert(src_loc != .none);
     wip_mir_log.debug("  | # move {f}[{d}] <- {f}[{d}], {d}B, dst prot={t}, atomic={}, align=dst={},src={}", .{
         dst_loc,
         dst_off,
@@ -6533,7 +6532,9 @@ fn moveLoc(
     defer src_lock.unlock(isel);
 
     switch (dst_loc) {
+        .none => unreachable,
         .register => |dst_ra| switch (src_loc) {
+            .none => unreachable,
             .register => |src_ra| try isel.moveReg(
                 dst_ra,
                 @intCast(dst_off * 8),
@@ -6682,6 +6683,7 @@ fn moveUndef(isel: *Select, dst_loc: Value.Location, size: u64) !void {
     if (isel.optimize == .fast or isel.optimize == .small) return;
     wip_mir_log.debug("  | # move {f} ({d}B) <- undef", .{ dst_loc, size });
     switch (dst_loc) {
+        .none => {},
         .register => |dst_ra| {
             assert(dst_ra.mod == .integer); // TODO
             try isel.moveIntImm(dst_ra.reg, switch (isel.gprBits()) {
@@ -7616,7 +7618,9 @@ const call = struct {
         if (addr_vi.hintRegister(isel)) |addr_reg| {
             assert(isel.live_registers.get(addr_reg) == .allocating);
             try isel.addImm(addr_reg, stack.base, stack.offset);
-        } else if (addr_vi.location(isel)) |addr_loc| {
+        } else {
+            const addr_loc = addr_vi.location(isel);
+            if (addr_loc == .none) unreachable;
             const tmp_reg = try isel.allocRegForWrite(.int);
             defer isel.freeReg(tmp_reg);
             try isel.addImm(tmp_reg, stack.base, stack.offset);
