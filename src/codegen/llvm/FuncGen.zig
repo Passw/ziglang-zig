@@ -2029,18 +2029,9 @@ fn airArrayToSlice(self: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder
     return self.wip.buildAggregate(slice_llvm_ty, &.{ operand, len }, "");
 }
 
-fn airArrayToVector(fg: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder.Value {
+fn buildArrayToVector(fg: *FuncGen, vector_ty: Type, elem_ty: Type, array_ty: Type, operand: Builder.Value) Allocator.Error!Builder.Value {
     const o = fg.object;
     const zcu = o.zcu;
-    const ty_op = fg.air.instructions.items(.data)[@backingInt(inst)].ty_op;
-    const array_ty = fg.typeOf(ty_op.operand);
-    const vector_ty = fg.typeOfIndex(inst);
-    const elem_ty = vector_ty.childType(zcu);
-    const operand = try fg.resolveInst(ty_op.operand);
-
-    assert(array_ty.arrayLen(zcu) == vector_ty.vectorLen(zcu));
-    assert(array_ty.childType(zcu).toIntern() == elem_ty.toIntern());
-    assert(isByRef(array_ty, zcu)); // the operand is runtime-known, so the array has runtime bits
 
     // A by-ref vector is lowered as `[n x T]` with the same element representation as the array,
     // so the operand is already the result.
@@ -2069,6 +2060,22 @@ fn airArrayToVector(fg: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder.
         vector = try fg.wip.insertElement(vector, elem, try o.builder.intValue(.i32, elem_index), "");
     }
     return vector;
+}
+
+fn airArrayToVector(fg: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder.Value {
+    const o = fg.object;
+    const zcu = o.zcu;
+    const ty_op = fg.air.instructions.items(.data)[@backingInt(inst)].ty_op;
+    const array_ty = fg.typeOf(ty_op.operand);
+    const vector_ty = fg.typeOfIndex(inst);
+    const elem_ty = vector_ty.childType(zcu);
+    const operand = try fg.resolveInst(ty_op.operand);
+
+    assert(array_ty.arrayLen(zcu) == vector_ty.vectorLen(zcu));
+    assert(array_ty.childType(zcu).toIntern() == elem_ty.toIntern());
+    assert(isByRef(array_ty, zcu)); // the operand is runtime-known, so the array has runtime bits
+
+    return fg.buildArrayToVector(vector_ty, elem_ty, array_ty, operand);
 }
 
 fn buildVectorToArray(fg: *FuncGen, vector: Builder.Value, vector_ty: Type, elem_ty: Type, array_ty: Type) Allocator.Error!Builder.Value {
@@ -4830,6 +4837,16 @@ fn buildBitCastToUnsignedInt(fg: *FuncGen, operand_ty: Type, operand: Builder.Va
     const child_ty = operand_ty.childType(zcu);
     const child_num_bits = child_ty.bitSize(zcu);
 
+    // As long as the child type cannot be nested, we can bitcast through a vector.
+    if (child_ty.zigTypeTag(zcu) != .array and child_ty.zigTypeTag(zcu) != .vector) {
+        const vector_ty = try fg.pt.vectorType(.{
+            .len = @intCast(operand_ty.arrayLenIncludingSentinel(zcu)),
+            .child = child_ty.toIntern(),
+        });
+        const vec = try fg.buildArrayToVector(vector_ty, child_ty, operand_ty, operand);
+        return try fg.wip.cast(.bitcast, vec, llvm_uint_ty, "");
+    }
+
     const loop_block = try fg.wip.block(2, "bitCast.toInt.loop");
 
     const index_ptr = try fg.buildZigAlloca(index_ty, .none);
@@ -4897,7 +4914,7 @@ fn buildBitCastFromUnsignedInt(fg: *FuncGen, dest_ty: Type, dest_has_padding: bo
     const array_ptr = try fg.buildAlloca(llvm_dest_ty, alignment.toLlvm());
 
     const elem_ty = dest_ty.childType(zcu);
-    const child_num_bits: u16 = @intCast(elem_ty.bitSize(zcu));
+    const elem_num_bits: u16 = @intCast(elem_ty.bitSize(zcu));
 
     const len = dest_ty.arrayLenIncludingSentinel(zcu);
     if (len == 1) {
@@ -4906,6 +4923,18 @@ fn buildBitCastFromUnsignedInt(fg: *FuncGen, dest_ty: Type, dest_has_padding: bo
         const elem_val = try fg.buildBitCastFromUnsignedInt(elem_ty, elem_has_padding, uint_ty, uint_val);
         try fg.store(elem_ptr, .none, elem_val, elem_ty, .normal);
         return array_ptr;
+    }
+
+    // As long as the child type cannot be nested, we can bitcast through a vector.
+    if (elem_ty.zigTypeTag(zcu) != .array and elem_ty.zigTypeTag(zcu) != .vector) {
+        const vector_ty = try fg.pt.vectorType(.{
+            .len = @intCast(dest_ty.arrayLenIncludingSentinel(zcu)),
+            .child = elem_ty.toIntern(),
+        });
+        const llvm_vector_ty = try o.lowerType(vector_ty, .as_value);
+        var vector = try o.builder.poisonValue(llvm_vector_ty);
+        vector = try fg.wip.cast(.bitcast, uint_val, llvm_vector_ty, "");
+        return try fg.buildVectorToArray(vector, vector_ty, elem_ty, dest_ty);
     }
 
     const loop_block = try fg.wip.block(2, "bitCast.fromInt.loop");
@@ -4917,12 +4946,12 @@ fn buildBitCastFromUnsignedInt(fg: *FuncGen, dest_ty: Type, dest_has_padding: bo
 
     fg.wip.cursor = .{ .block = loop_block };
     const elem_index = try fg.load(index_ptr, .none, index_ty, .normal);
-    const mul_rhs = try o.builder.intConst(llvm_index_ty, child_num_bits);
+    const mul_rhs = try o.builder.intConst(llvm_index_ty, elem_num_bits);
     const shift_rhs = try fg.wip.bin(.@"mul nuw", elem_index, mul_rhs.toValue(), "");
     const llvm_uint_ty = try o.lowerType(uint_ty, .as_value);
     const shift_rhs_casted = try fg.wip.cast(if (uint_ty.bitSize(zcu) > index_ty.bitSize(zcu)) .zext else .@"trunc nuw", shift_rhs, llvm_uint_ty, "");
     const shifted = try fg.wip.bin(.lshr, uint_val, shift_rhs_casted, "");
-    const elem_int_ty = try fg.pt.intType(.unsigned, child_num_bits);
+    const elem_int_ty = try fg.pt.intType(.unsigned, elem_num_bits);
     const llvm_elem_int_ty = try o.lowerType(elem_int_ty, .as_value);
     const elem_int_val = try fg.wip.cast(.trunc, shifted, llvm_elem_int_ty, "");
     const elem_has_padding = (elem_ty.zigTypeTag(zcu) == .array or elem_ty.zigTypeTag(zcu) == .vector) and elem_ty.childType(zcu).bitSize(zcu) != 8 * elem_ty.childType(zcu).abiSize(zcu);
