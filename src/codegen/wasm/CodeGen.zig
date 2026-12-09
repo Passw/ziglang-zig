@@ -1772,19 +1772,39 @@ fn genInst(cg: *CodeGen, inst: Air.Inst.Index) InnerError!void {
             const un_op = cg.air.instructions.items(.data)[@backingInt(inst)].un_op;
             const operand = try cg.resolveInst(un_op);
             const ty = cg.typeOfIndex(inst);
+            const scalar_ty = ty.scalarType(zcu);
 
-            const result: WValue = switch (ty.zigTypeTag(zcu)) {
-                .bool => @panic("TODO clear the unused bits"),
-                .int => switch (ty.intInfo(zcu).bits) {
+            const result: WValue = switch (scalar_ty.zigTypeTag(zcu)) {
+                .bool => r: {
+                    if (ty.isVector(zcu)) return cg.fail("TODO implement freezing vector of bool", .{});
+                    try cg.emitWValue(operand);
+                    try cg.emitWValue(.{ .imm32 = 1 });
+                    try cg.addTag(.i32_and);
+                    break :r .stack;
+                },
+                .int => switch (scalar_ty.intInfo(zcu).bits) {
+                    0 => unreachable,
                     8, 16, 32, 64, 128 => operand,
-                    else => @panic("TODO clear the unused bits"),
+                    1...7, 9...15, 17...31 => |bits| r: {
+                        if (ty.isVector(zcu)) return cg.fail("TODO implement freezing vector of int", .{});
+                        try cg.emitWValue(operand);
+                        try cg.emitWValue(.{ .imm32 = (@as(u32, 1) << @intCast(bits)) - 1 });
+                        try cg.addTag(.i32_and);
+                        break :r .stack;
+                    },
+                    33...63 => |bits| r: {
+                        if (ty.isVector(zcu)) return cg.fail("TODO implement freezing vector of int", .{});
+                        try cg.emitWValue(operand);
+                        try cg.emitWValue(.{ .imm64 = (@as(u64, 1) << @intCast(bits)) - 1 });
+                        try cg.addTag(.i64_and);
+                        break :r .stack;
+                    },
+                    else => return cg.fail("TODO implement freezing of integers with more than 64 bits", .{}),
                 },
                 .float => operand,
-                .optional => @panic("TODO clear the alignment bits"),
-                .pointer => @panic("TODO clear alignment bits and ensure nonzero"),
+                .optional, .pointer => return cg.fail("TODO implement freezing of pointers", .{}),
                 else => unreachable,
             };
-
             try cg.finishAir(inst, result, &.{un_op});
         },
 
