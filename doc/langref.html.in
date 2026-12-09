@@ -5125,20 +5125,14 @@ Otherwise, this builtin is a no-op and returns the input argument. All uses of a
 by the same {#syntax#}@freeze{#endsyntax#} call are guaranteed to always observe the same value, while different
 {#syntax#}@freeze{#endsyntax#} calls may yield different values.</p>
 
-<p>Supports vectors and types that are valid vector element types.</p>
-
-<p>Vectors are frozen element-wise.</p>
-
-<p>{#syntax#}undefined{#endsyntax#} pointers can be frozen but the result is a non-dereferenceable pointer.</p>
+<p>Only {#link|Integers#}, {#syntax#}bool{#endsyntax#}, and {#link|Vectors#}
+are allowed. Vectors are frozen element-wise.</p>
 
 <p>A value that is known to be {#syntax#}undefined{#endsyntax#} at {#link|comptime#} always returns these values:</p>
 <table>
 <tr><th>Type</th><th>{#syntax#}comptime{#endsyntax#} value</th></tr>
 <tr><td>{#syntax#}bool{#endsyntax#}</td><td>{#syntax#}false{#endsyntax#}</td></tr>
-<tr><td>{#link|Floats#}</td><td>{#syntax#}0.0{#endsyntax#}</td></tr>
 <tr><td>{#link|Integers#}</td><td>{#syntax#}0{#endsyntax#}</td></tr>
-<tr><td>{#link|Optional Pointers#}</td><td>{#syntax#}null{#endsyntax#}</td></tr>
-<tr><td>{#link|Pointers#}</td><td>{#syntax#}@ptrFromInt(@alignOf(T)){#endsyntax#}</td></tr>
 </table>
 
 {#header_close#}

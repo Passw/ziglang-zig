@@ -1801,8 +1801,6 @@ fn genInst(cg: *CodeGen, inst: Air.Inst.Index) InnerError!void {
                     },
                     else => return cg.fail("TODO implement freezing of integers with more than 64 bits", .{}),
                 },
-                .float => operand,
-                .optional, .pointer => return cg.fail("TODO implement freezing of pointers", .{}),
                 else => unreachable,
             };
             try cg.finishAir(inst, result, &.{un_op});

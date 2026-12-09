@@ -7471,37 +7471,27 @@ fn zirFreeze(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!Air.
     const pt = sema.pt;
     const zcu = pt.zcu;
     const un_node = sema.code.instructions.items(.data)[@backingInt(inst)].un_node;
-    const src = block.nodeOffset(un_node.src_node);
+    const operand_src = block.builtinCallArgSrc(un_node.src_node, 0);
     const operand = sema.resolveInst(un_node.operand);
     const operand_ty = sema.typeOf(operand);
-    try sema.checkFreezeType(block, src, operand_ty);
+    const scalar_ty = operand_ty.scalarType(zcu);
+
+    switch (scalar_ty.zigTypeTag(zcu)) {
+        .int, .bool => {},
+        else => return sema.fail(block, operand_src, "expected integer, bool, or vector; found {qf}", .{
+            operand_ty.fmt(zcu),
+        }),
+    }
 
     if (sema.resolveValue(operand)) |val| {
         if (!val.isUndef(zcu)) return operand;
-        const scalar_ty = operand_ty.scalarType(zcu);
         const scalar_value: Value = switch (scalar_ty.zigTypeTag(zcu)) {
             .bool => .false,
             .int => .fromInterned(try pt.intern(.{ .int = .{
                 .ty = scalar_ty.toIntern(),
                 .storage = .{ .u64 = 0 },
             } })),
-            .float => .fromInterned(try pt.intern(.{ .float = .{
-                .ty = scalar_ty.toIntern(),
-                .storage = .{ .f32 = 0 },
-            } })),
-            .optional => .fromInterned(try pt.intern(.{ .opt = .{
-                .ty = scalar_ty.toIntern(),
-                .val = .none,
-            } })),
-            .pointer => .fromInterned(try pt.intern(.{ .ptr = .{
-                .ty = scalar_ty.toIntern(),
-                .base_addr = .int,
-                .byte_offset = bo: {
-                    try sema.ensureLayoutResolved(scalar_ty, src, .align_of);
-                    break :bo scalar_ty.ptrAlignment(zcu).toByteUnits().?;
-                },
-            } })),
-            else => unreachable, // checkFreezeType
+            else => unreachable,
         };
         return .fromValue(try splat(sema, operand_ty, scalar_value));
     }
@@ -22913,13 +22903,6 @@ fn checkLogicalPtrCast(
             break :msg msg;
         });
     }
-}
-
-fn checkFreezeType(sema: *Sema, block: *Block, ty_src: LazySrcLoc, ty: Type) CompileError!void {
-    const pt = sema.pt;
-    const zcu = pt.zcu;
-    if (validVectorElemType(ty.scalarType(zcu), zcu)) return;
-    return sema.fail(block, ty_src, "expected integer, float, bool, pointer, or vector; found {qf}", .{ty.fmt(zcu)});
 }
 
 fn validVectorElemType(ty: Type, zcu: *const Zcu) bool {
