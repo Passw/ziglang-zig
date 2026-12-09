@@ -39,6 +39,51 @@ test "@freeze integer" {
     switch (@freeze(undef(u2))) {
         0, 1, 2, 3 => {},
     }
+    switch (@freeze(undef(i2))) {
+        -2, -1, 0, 1 => {},
+    }
+    switch (@freeze(undef(u10))) {
+        else => {},
+    }
+    switch (@freeze(undef(i10))) {
+        else => {},
+    }
+    switch (@freeze(undef(u50))) {
+        else => {},
+    }
+    switch (@freeze(undef(i50))) {
+        else => {},
+    }
+    switch (@freeze(undef(u81))) {
+        else => {},
+    }
+    switch (@freeze(undef(i81))) {
+        else => {},
+    }
+    switch (@freeze(undef(u128))) {
+        else => {},
+    }
+    switch (@freeze(undef(u128))) {
+        else => {},
+    }
+    switch (@freeze(undef(u129))) {
+        else => {},
+    }
+    switch (@freeze(undef(u129))) {
+        else => {},
+    }
+
+    try expect(@freeze(runtime(i7, -1)) == -1);
+    try expect(@freeze(runtime(i8, -1)) == -1);
+    try expect(@freeze(runtime(i11, -1)) == -1);
+    try expect(@freeze(runtime(i16, -1)) == -1);
+    try expect(@freeze(runtime(i20, -1)) == -1);
+    try expect(@freeze(runtime(i32, -1)) == -1);
+    try expect(@freeze(runtime(i49, -1)) == -1);
+    try expect(@freeze(runtime(i64, -1)) == -1);
+    try expect(@freeze(runtime(i100, -1)) == -1);
+    try expect(@freeze(runtime(i128, -1)) == -1);
+    try expect(@freeze(runtime(i129, -1)) == -1);
 }
 
 test "@freeze integer vector" {
@@ -58,4 +103,8 @@ test "@freeze integer vector" {
 
 fn undef(comptime T: type) T {
     return undefined;
+}
+
+fn runtime(comptime T: type, value: T) T {
+    return value;
 }
