@@ -101,6 +101,42 @@ test "@freeze integer vector" {
     }
 }
 
+test "compare frozen integer vector" {
+    if (builtin.zig_backend == .stage2_wasm) return error.SkipZigTest;
+
+    var a: @Vector(4, i30) = .{ std.math.minInt(i30), undefined, 10, undefined };
+    var b: @Vector(4, i30) = .{ undefined, -1, 1, undefined };
+    a = @freeze(a);
+    b = @freeze(b);
+    const result = a <= b;
+    try expect(result[0]);
+    switch (result[1]) {
+        else => {},
+    }
+    try expect(!result[2]);
+    switch (result[3]) {
+        else => {},
+    }
+}
+
+test "freeze integer comparison" {
+    if (builtin.zig_backend == .stage2_wasm) return error.SkipZigTest;
+
+    const a = runtime(@Vector(4, i30), .{ std.math.minInt(i30), undefined, 10, undefined });
+    const b = runtime(@Vector(4, i30), .{ undefined, -1, 1, undefined });
+    const result = @freeze(a <= b);
+    switch (result[0]) {
+        else => {},
+    }
+    switch (result[1]) {
+        else => {},
+    }
+    try expect(!result[2]);
+    switch (result[3]) {
+        else => {},
+    }
+}
+
 fn undef(comptime T: type) T {
     return undefined;
 }

@@ -186356,6 +186356,48 @@ const Temp = struct {
                 .{ ._, ._, .@"and", .memad(.dst0q, .add_size, -8), .tmp0q, ._, ._ },
             } },
         }, .{
+            .src_constraints = .{ .{ .bool_vec = .dword }, .any, .any },
+            .patterns = &.{
+                .{ .src = .{ .mut_mem, .none, .none } },
+                .{ .src = .{ .to_mut_gpr, .none, .none } },
+            },
+            .dst_temps = .{ .{ .ref = .src0 }, .unused },
+            .each = .{ .once = &.{} },
+        }, .{
+            .required_features = .{ .@"64bit", null, null, null },
+            .src_constraints = .{ .{ .bool_vec = .qword }, .any, .any },
+            .patterns = &.{
+                .{ .src = .{ .mut_mem, .none, .none } },
+                .{ .src = .{ .to_mut_gpr, .none, .none } },
+            },
+            .dst_temps = .{ .{ .ref = .src0 }, .unused },
+            .each = .{ .once = &.{} },
+        }, .{
+            .required_features = .{ .sse, null, null, null },
+            .src_constraints = .{ .{ .bool_vec = .xword }, .any, .any },
+            .patterns = &.{
+                .{ .src = .{ .mut_mem, .none, .none } },
+                .{ .src = .{ .to_mut_sse, .none, .none } },
+            },
+            .dst_temps = .{ .{ .ref = .src0 }, .unused },
+            .each = .{ .once = &.{} },
+        }, .{
+            .required_features = .{ .avx, null, null, null },
+            .src_constraints = .{ .{ .bool_vec = .yword }, .any, .any },
+            .patterns = &.{
+                .{ .src = .{ .mut_mem, .none, .none } },
+                .{ .src = .{ .to_mut_sse, .none, .none } },
+            },
+            .dst_temps = .{ .{ .ref = .src0 }, .unused },
+            .each = .{ .once = &.{} },
+        }, .{
+            .src_constraints = .{ .any_bool_vec, .any, .any },
+            .patterns = &.{
+                .{ .src = .{ .to_mut_mem, .none, .none } },
+            },
+            .dst_temps = .{ .{ .ref = .src0 }, .unused },
+            .each = .{ .once = &.{} },
+        }, .{
             .required_features = .{ .sse, null, null, null },
             .src_constraints = .{ .{ .scalar_exact_int = .{ .of = .xword, .is = 8 } }, .any, .any },
             .patterns = &.{
