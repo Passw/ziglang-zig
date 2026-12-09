@@ -79715,14 +79715,16 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) InnerError!void {
                 try res[0].finish(inst, &.{un_op}, &ops, cg);
             },
             .freeze => {
-                const un_op = air_datas[@backingInt(inst)].un_op;
-                _ = un_op;
-                // bool: mask all the bits other than lsb
-                // int: if non-power of two, mask unused bits
-                // float: no-op
-                // optional pointer: mask the alignment bits
-                // non-optional pointer: mask alignment bits and then check for null
-                return cg.fail("TODO implement freeze in the x86 backend", .{});
+                const operand = air_datas[@backingInt(inst)].un_op;
+                var ops = try cg.tempsFromOperands(inst, .{operand});
+                ops[0].wrapInt(cg) catch |err| switch (err) {
+                    error.SelectFailed => return cg.fail("failed to select freeze {f} {f}", .{
+                        cg.typeOf(operand).fmt(zcu),
+                        ops[0].tracking(cg),
+                    }),
+                    else => |e| return e,
+                };
+                try ops[0].finish(inst, &.{operand}, &ops, cg);
             },
             .cmp_lt,
             .cmp_lt_optimized,
