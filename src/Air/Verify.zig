@@ -317,6 +317,22 @@ fn body(verify: *Verify, body_insts: []const Air.Inst.Index) Error!void {
                 }
             },
 
+            .freeze => {
+                const operand = data[@backingInt(inst)].un_op;
+                const operand_ty = air.typeOf(operand, ip);
+                if (!switch (operand_ty.scalarType(zcu).zigTypeTag(zcu)) {
+                    .int, .float, .bool => true,
+                    .optional, .pointer => operand_ty.isPtrAtRuntime(zcu),
+                    else => false,
+                }) {
+                    return verify.fail("operand is not a valid vector element type");
+                }
+
+                if (operand_ty.classify(zcu) != .runtime) {
+                    return verify.fail("operand type lacks runtime bits or is comptime-only");
+                }
+            },
+
             // int/float binary ops
             .add,
             .add_safe,

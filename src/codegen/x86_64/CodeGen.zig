@@ -79714,6 +79714,16 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) InnerError!void {
                 };
                 try res[0].finish(inst, &.{un_op}, &ops, cg);
             },
+            .freeze => {
+                const un_op = air_datas[@backingInt(inst)].un_op;
+                _ = un_op;
+                // bool: mask all the bits other than lsb
+                // int: if non-power of two, mask unused bits
+                // float: no-op
+                // optional pointer: mask the alignment bits
+                // non-optional pointer: mask alignment bits and then check for null
+                return cg.fail("TODO implement freeze in the x86 backend", .{});
+            },
             .cmp_lt,
             .cmp_lt_optimized,
             .cmp_lte,

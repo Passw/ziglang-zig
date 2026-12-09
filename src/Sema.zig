@@ -1152,7 +1152,7 @@ fn analyzeBodyInner(
             .alloc_comptime_mut           => try sema.zirAllocComptime(block, inst),
             .make_ptr_const               => try sema.zirMakePtrConst(block, inst),
             .anyframe_type                => try sema.zirAnyframeType(block, inst),
-            .cat                    => try sema.zirCat(block, inst),
+            .cat                          => try sema.zirCat(block, inst),
             .array_type                   => try sema.zirArrayType(block, inst),
             .array_type_sentinel          => try sema.zirArrayTypeSentinel(block, inst),
             .reify_int                    => try sema.zirReifyInt(block, inst),
@@ -1184,6 +1184,7 @@ fn analyzeBodyInner(
             .elem_ptr_load                => try sema.zirElemPtrLoad(block, inst),
             .elem_val_imm                 => try sema.zirElemValImm(block, inst),
             .elem_type                    => try sema.zirElemType(block, inst),
+            .freeze                       => try sema.zirFreeze(block, inst),
             .indexable_ptr_elem_type      => try sema.zirIndexablePtrElemType(block, inst),
             .splat_op_result_ty           => try sema.zirSplatOpResultType(block, inst),
             .from_backing_int_arg_ty      => try sema.zirFromBackingIntArgTy(block, inst),
@@ -7464,6 +7465,45 @@ fn zirElemType(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!Ai
         return .generic_poison_type;
     }
     return Air.internedToRef(ptr_ty.childType(zcu).toIntern());
+}
+
+fn zirFreeze(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!Air.Inst.Ref {
+    const pt = sema.pt;
+    const zcu = pt.zcu;
+    const un_node = sema.code.instructions.items(.data)[@backingInt(inst)].un_node;
+    const src = block.nodeOffset(un_node.src_node);
+    const operand = sema.resolveInst(un_node.operand);
+    const operand_ty = sema.typeOf(operand);
+    try sema.checkFreezeType(block, src, operand_ty);
+
+    if (sema.resolveValue(operand)) |val| {
+        return if (val.isUndef(zcu)) switch (operand_ty.zigTypeTag(zcu)) {
+            .bool => .bool_false,
+            .int => .fromIntern(try pt.intern(.{ .int = .{
+                .ty = operand_ty.toIntern(),
+                .storage = .{ .u64 = 0 },
+            } })),
+            .float => .fromIntern(try pt.intern(.{ .float = .{
+                .ty = operand_ty.toIntern(),
+                .storage = .{ .f32 = 0 },
+            } })),
+            .optional => .fromIntern(try pt.intern(.{ .opt = .{
+                .ty = operand_ty.toIntern(),
+                .val = .none,
+            } })),
+            .pointer => .fromIntern(try pt.intern(.{ .ptr = .{
+                .ty = operand_ty.toIntern(),
+                .base_addr = .int,
+                .byte_offset = bo: {
+                    try sema.ensureLayoutResolved(operand_ty, src, .align_of);
+                    break :bo operand_ty.ptrAlignment(zcu).toByteUnits().?;
+                },
+            } })),
+            else => unreachable, // checkFreezeType
+        } else operand;
+    }
+
+    return block.addUnOp(.freeze, operand);
 }
 
 fn zirIndexablePtrElemType(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!Air.Inst.Ref {
@@ -22872,20 +22912,26 @@ fn checkLogicalPtrCast(
     }
 }
 
-fn checkVectorElemType(
-    sema: *Sema,
-    block: *Block,
-    ty_src: LazySrcLoc,
-    ty: Type,
-) CompileError!void {
+fn checkFreezeType(sema: *Sema, block: *Block, ty_src: LazySrcLoc, ty: Type) CompileError!void {
     const pt = sema.pt;
     const zcu = pt.zcu;
-    switch (ty.zigTypeTag(zcu)) {
-        .int, .float, .bool => return,
-        .optional, .pointer => if (ty.isPtrAtRuntime(zcu)) return,
-        else => {},
-    }
-    return sema.fail(block, ty_src, "expected integer, float, bool, or pointer for the vector element type; found '{f}'", .{ty.fmt(zcu)});
+    if (validVectorElemType(ty.scalarType(zcu), zcu)) return;
+    return sema.fail(block, ty_src, "expected integer, float, bool, pointer, or vector; found {qf}", .{ty.fmt(zcu)});
+}
+
+fn validVectorElemType(ty: Type, zcu: *const Zcu) bool {
+    return switch (ty.zigTypeTag(zcu)) {
+        .int, .float, .bool => true,
+        .optional, .pointer => ty.isPtrAtRuntime(zcu),
+        else => false,
+    };
+}
+
+fn checkVectorElemType(sema: *Sema, block: *Block, ty_src: LazySrcLoc, ty: Type) CompileError!void {
+    const pt = sema.pt;
+    const zcu = pt.zcu;
+    if (validVectorElemType(ty, zcu)) return;
+    return sema.fail(block, ty_src, "expected integer, float, bool, or pointer for the vector element type; found {qf}", .{ty.fmt(zcu)});
 }
 
 fn checkFloatType(

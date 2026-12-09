@@ -1768,6 +1768,26 @@ fn genInst(cg: *CodeGen, inst: Air.Inst.Index) InnerError!void {
             try cg.finishAir(inst, result, &.{un_op});
         },
 
+        .freeze => {
+            const un_op = cg.air.instructions.items(.data)[@backingInt(inst)].un_op;
+            const operand = try cg.resolveInst(un_op);
+            const ty = cg.typeOfIndex(inst);
+
+            const result: WValue = switch (ty.zigTypeTag(zcu)) {
+                .bool => @panic("TODO clear the unused bits"),
+                .int => switch (ty.intInfo(zcu).bits) {
+                    8, 16, 32, 64, 128 => operand,
+                    else => @panic("TODO clear the unused bits"),
+                },
+                .float => operand,
+                .optional => @panic("TODO clear the alignment bits"),
+                .pointer => @panic("TODO clear alignment bits and ensure nonzero"),
+                else => unreachable,
+            };
+
+            try cg.finishAir(inst, result, &.{un_op});
+        },
+
         .cmp_eq => cg.airCmp(inst, .eq),
         .cmp_gte => cg.airCmp(inst, .gte),
         .cmp_gt => cg.airCmp(inst, .gt),
