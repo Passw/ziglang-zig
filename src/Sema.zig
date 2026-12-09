@@ -7477,30 +7477,33 @@ fn zirFreeze(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!Air.
     try sema.checkFreezeType(block, src, operand_ty);
 
     if (sema.resolveValue(operand)) |val| {
-        return if (val.isUndef(zcu)) switch (operand_ty.zigTypeTag(zcu)) {
-            .bool => .bool_false,
-            .int => .fromIntern(try pt.intern(.{ .int = .{
-                .ty = operand_ty.toIntern(),
+        if (!val.isUndef(zcu)) return operand;
+        const scalar_ty = operand_ty.scalarType(zcu);
+        const scalar_value: Value = switch (scalar_ty.zigTypeTag(zcu)) {
+            .bool => .false,
+            .int => .fromInterned(try pt.intern(.{ .int = .{
+                .ty = scalar_ty.toIntern(),
                 .storage = .{ .u64 = 0 },
             } })),
-            .float => .fromIntern(try pt.intern(.{ .float = .{
-                .ty = operand_ty.toIntern(),
+            .float => .fromInterned(try pt.intern(.{ .float = .{
+                .ty = scalar_ty.toIntern(),
                 .storage = .{ .f32 = 0 },
             } })),
-            .optional => .fromIntern(try pt.intern(.{ .opt = .{
-                .ty = operand_ty.toIntern(),
+            .optional => .fromInterned(try pt.intern(.{ .opt = .{
+                .ty = scalar_ty.toIntern(),
                 .val = .none,
             } })),
-            .pointer => .fromIntern(try pt.intern(.{ .ptr = .{
-                .ty = operand_ty.toIntern(),
+            .pointer => .fromInterned(try pt.intern(.{ .ptr = .{
+                .ty = scalar_ty.toIntern(),
                 .base_addr = .int,
                 .byte_offset = bo: {
-                    try sema.ensureLayoutResolved(operand_ty, src, .align_of);
-                    break :bo operand_ty.ptrAlignment(zcu).toByteUnits().?;
+                    try sema.ensureLayoutResolved(scalar_ty, src, .align_of);
+                    break :bo scalar_ty.ptrAlignment(zcu).toByteUnits().?;
                 },
             } })),
             else => unreachable, // checkFreezeType
-        } else operand;
+        };
+        return .fromValue(try splat(sema, operand_ty, scalar_value));
     }
 
     return block.addUnOp(.freeze, operand);
