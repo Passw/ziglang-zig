@@ -354,11 +354,11 @@ pub fn dumpHexFallible(t: Io.Terminal, bytes: []const u8) !void {
     while (chunks.next()) |window| {
         // 1. Print the address.
         const address = (@intFromPtr(bytes.ptr) + 0x10 * @divCeil(chunks.index orelse bytes.len, 16) - 0x10);
-        try t.setColor(.dim);
+        try t.updateStyle(.{ .weight = .dim });
         // We print the address in lowercase and the bytes in uppercase hexadecimal to distinguish them more.
         // Also, make sure all lines are aligned by padding the address.
         try w.print("{x:0>[1]}  ", .{ address, @sizeOf(usize) * 2 });
-        try t.setColor(.reset);
+        try t.resetStyle();
 
         // 2. Print the bytes.
         for (window, 0..) |byte, index| {
@@ -717,6 +717,7 @@ noinline fn captureCurrentStackTraceInner(
         .skipped = skipped,
     };
 }
+
 /// Write the current stack trace to `writer`, annotated with source locations.
 ///
 /// See `captureCurrentStackTrace` to capture the trace addresses into a buffer instead of printing.
@@ -727,25 +728,25 @@ pub noinline fn writeCurrentStackTrace(options: StackUnwindOptions, t: Io.Termin
     defer text_arena.deinit();
 
     if (!std.options.allow_stack_tracing) {
-        t.setColor(.dim) catch {};
+        try t.updateStyle(.{ .weight = .dim });
         try writer.print("Cannot print stack trace: stack tracing is disabled\n", .{});
-        t.setColor(.reset) catch {};
+        try t.resetStyle();
         return;
     }
     const di = getSelfDebugInfo() catch |err| switch (err) {
         error.UnsupportedTarget => {
-            t.setColor(.dim) catch {};
+            try t.updateStyle(.{ .weight = .dim });
             try writer.print("Cannot print stack trace: debug info unavailable for target\n", .{});
-            t.setColor(.reset) catch {};
+            try t.resetStyle();
             return;
         },
     };
     var it: StackIterator = .init(options.context);
     defer it.deinit();
     if (!it.stratOk(options.allow_unsafe_unwind)) {
-        t.setColor(.dim) catch {};
+        try t.updateStyle(.{ .weight = .dim });
         try writer.print("Cannot print stack trace: safe unwind unavailable for target\n", .{});
-        t.setColor(.reset) catch {};
+        try t.resetStyle();
         return;
     }
     var total_frames: usize = 0;
@@ -771,31 +772,31 @@ pub noinline fn writeCurrentStackTrace(options: StackUnwindOptions, t: Io.Termin
                 error.Unexpected => "unexpected error",
             };
             if (it.stratOk(options.allow_unsafe_unwind)) {
-                t.setColor(.dim) catch {};
+                try t.updateStyle(.{ .weight = .dim });
                 try writer.print(
                     "Unwind error at address `{s}:0x{x}` ({s}), remaining frames may be incorrect\n",
                     .{ module_name, unwind_error.address, caption },
                 );
-                t.setColor(.reset) catch {};
+                try t.resetStyle();
             } else {
-                t.setColor(.dim) catch {};
+                try t.updateStyle(.{ .weight = .dim });
                 try writer.print(
                     "Unwind error at address `{s}:0x{x}` ({s}), stopping trace early\n",
                     .{ module_name, unwind_error.address, caption },
                 );
-                t.setColor(.reset) catch {};
+                try t.resetStyle();
                 return;
             }
         },
         .end => break,
         .frame => |ret_addr| {
             if (total_frames > 10_000) {
-                t.setColor(.dim) catch {};
+                try t.updateStyle(.{ .weight = .dim });
                 try writer.print(
                     "Stopping trace after {d} frames (large frame count may indicate broken debug info)\n",
                     .{total_frames},
                 );
-                t.setColor(.reset) catch {};
+                try t.resetStyle();
                 return;
             }
             total_frames += 1;
@@ -814,8 +815,9 @@ pub noinline fn writeCurrentStackTrace(options: StackUnwindOptions, t: Io.Termin
     };
     if (!printed_any_frame) return writer.writeAll("(empty stack trace)\n");
 }
+
 /// A thin wrapper around `writeCurrentStackTrace` which writes to stderr and ignores write errors.
-pub fn dumpCurrentStackTrace(options: StackUnwindOptions) void {
+pub noinline fn dumpCurrentStackTrace(options: StackUnwindOptions) void {
     const io = std.Options.debug_io;
     const prev = io.swapCancelProtection(.blocked);
     defer _ = io.swapCancelProtection(prev);
@@ -825,7 +827,7 @@ pub fn dumpCurrentStackTrace(options: StackUnwindOptions) void {
         .first_address = a: {
             if (options.first_address) |a| break :a a;
             if (options.context != null) break :a null;
-            break :a @returnAddress(); // don't include this frame in the trace
+            break :a @returnAddress(); // Don't include this frame in the trace.
         },
         .context = options.context,
         .allow_unsafe_unwind = options.allow_unsafe_unwind,
@@ -869,18 +871,18 @@ fn writeTrace(
 
     const writer = t.writer;
     if (!std.options.allow_stack_tracing) {
-        t.setColor(.dim) catch {};
+        try t.updateStyle(.{ .weight = .dim });
         try writer.print("Cannot print stack trace: stack tracing is disabled\n", .{});
-        t.setColor(.reset) catch {};
+        try t.resetStyle();
         return;
     }
 
     if (addresses.len == 0) return writer.writeAll("(empty stack trace)\n");
     const di = getSelfDebugInfo() catch |err| switch (err) {
         error.UnsupportedTarget => {
-            t.setColor(.dim) catch {};
+            try t.updateStyle(.{ .weight = .dim });
             try writer.print("Cannot print stack trace: debug info unavailable for target\n\n", .{});
-            t.setColor(.reset) catch {};
+            try t.resetStyle();
             return;
         },
     };
@@ -898,14 +900,14 @@ fn writeTrace(
     switch (skipped) {
         .none => {},
         .unknown => {
-            t.setColor(.bold) catch {};
+            try t.updateStyle(.{ .weight = .bold });
             try writer.writeAll("(additional stack frames may have been skipped...)\n");
-            t.setColor(.reset) catch {};
+            try t.resetStyle();
         },
         else => |n| {
-            t.setColor(.bold) catch {};
+            try t.updateStyle(.{ .weight = .bold });
             try writer.print("({d} additional stack frames skipped due to buffer size limitations...)\n", .{n});
-            t.setColor(.reset) catch {};
+            try t.resetStyle();
         },
     }
 }
@@ -1284,23 +1286,25 @@ fn printSourceAtAddress(
         options.address,
         options.resolve_inline_callers,
         &symbols,
-    ) catch |err| {
-        t.setColor(.dim) catch {};
-        defer t.setColor(.reset) catch {};
-        switch (err) {
-            error.MissingDebugInfo,
-            error.UnsupportedDebugInfo,
-            error.InvalidDebugInfo,
-            => {},
-            error.ReadFailed, error.Unexpected, error.Canceled => {
-                try t.writer.print("Failed to read debug info from filesystem, trace may be incomplete\n\n", .{});
-            },
-            error.OutOfMemory => {
-                t.setColor(.dim) catch {};
-                try t.writer.print("Ran out of memory loading debug info, trace may be incomplete\n\n", .{});
-                t.setColor(.reset) catch {};
-            },
-        }
+    ) catch |err| switch (err) {
+        error.Canceled => {
+            defer io.recancel();
+            try t.updateStyle(.{ .weight = .dim });
+            try t.writer.print("Stack tracing canceled\n\n", .{});
+            try t.resetStyle();
+            return;
+        },
+        error.MissingDebugInfo, error.UnsupportedDebugInfo, error.InvalidDebugInfo => {},
+        error.ReadFailed, error.Unexpected => {
+            try t.updateStyle(.{ .weight = .dim });
+            try t.writer.print("Failed to read debug info from filesystem, trace may be incomplete\n\n", .{});
+            try t.resetStyle();
+        },
+        error.OutOfMemory => {
+            try t.updateStyle(.{ .weight = .dim });
+            try t.writer.print("Ran out of memory loading debug info, trace may be incomplete\n\n", .{});
+            try t.resetStyle();
+        },
     };
 
     // If we failed to write any symbols, at least write the unknown symbol. Can't fail since we
@@ -1311,6 +1315,7 @@ fn printSourceAtAddress(
         try printLineInfo(io, t, debug_info, options.address, symbol);
     }
 }
+
 fn printLineInfo(
     io: Io,
     t: Io.Terminal,
@@ -1319,7 +1324,7 @@ fn printLineInfo(
     symbol: Symbol,
 ) Writer.Error!void {
     const writer = t.writer;
-    t.setColor(.bold) catch {};
+    try t.resetStyle();
 
     if (symbol.source_location) |*sl| {
         if (sl.column == 0) {
@@ -1331,15 +1336,22 @@ fn printLineInfo(
         try writer.writeAll("???:?:?");
     }
 
-    t.setColor(.reset) catch {};
+    try t.resetStyle();
     try writer.writeAll(": ");
-    t.setColor(.dim) catch {};
-    try writer.print("0x{x} in {s} ({s})", .{
-        address,
-        symbol.name orelse "???",
-        symbol.compile_unit_name orelse (debug_info.getModuleName(io, address) catch "???"),
-    });
-    t.setColor(.reset) catch {};
+    try t.updateStyle(.{ .weight = .dim });
+    const module_name = symbol.compile_unit_name orelse m: {
+        break :m debug_info.getModuleName(io, address) catch |err| switch (err) {
+            error.Canceled => {
+                defer io.recancel();
+                try t.writer.print("canceled\n\n", .{});
+                try t.resetStyle();
+                return;
+            },
+            else => "???",
+        };
+    };
+    try writer.print("0x{x} in {s} ({s})", .{ address, symbol.name orelse "???", module_name });
+    try t.resetStyle();
     try writer.writeAll("\n");
 
     // Show the matching source code line if possible
@@ -1350,17 +1362,21 @@ fn printLineInfo(
                 const space_needed = @as(usize, @intCast(sl.column - 1));
 
                 try writer.splatByteAll(' ', space_needed);
-                t.setColor(.green) catch {};
+                try t.updateStyle(.{ .color = .green });
                 try writer.writeAll("^");
-                t.setColor(.reset) catch {};
+                try t.resetStyle();
             }
             try writer.writeAll("\n");
-        } else |_| {
-            // Ignore all errors; it's a better UX to just print the source location without the
+        } else |err| switch (err) {
+            error.Canceled => io.recancel(),
+            error.WriteFailed => |e| return e,
+            // Ignore other errors; it's a better UX to just print the source location without the
             // corresponding line number. The user can always open the source file themselves.
+            else => {},
         }
     }
 }
+
 fn printLineFromFile(io: Io, writer: *Writer, source_location: SourceLocation) !void {
     // Allow overriding the target-agnostic source line printing logic by exposing `root.debug.printLineFromFile`.
     if (@hasDecl(root, "debug") and @hasDecl(root.debug, "printLineFromFile")) {
