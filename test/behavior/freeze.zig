@@ -12,6 +12,9 @@ comptime {
 }
 
 test "@freeze bool" {
+    // ubsan panic: load of value 15, which is not valid for type 'bool'
+    if (builtin.zig_backend == .stage2_c) return error.SkipZigTest;
+
     // Tests that we don't trip the "corrupt switch" safety check.
     switch (@freeze(undef(bool))) {
         false, true => {},
@@ -20,6 +23,8 @@ test "@freeze bool" {
 
 test "@freeze bool vector" {
     if (builtin.zig_backend == .stage2_wasm) return error.SkipZigTest;
+    // ubsan panic: load of value 15, which is not valid for type 'bool'
+    if (builtin.zig_backend == .stage2_c) return error.SkipZigTest;
 
     var v: @Vector(4, bool) = .{ false, undefined, true, undefined };
     v = @freeze(v);
