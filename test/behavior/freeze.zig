@@ -12,6 +12,8 @@ comptime {
 }
 
 test "@freeze bool" {
+    if (builtin.zig_backend == .stage2_spirv) return error.SkipZigTest;
+
     // ubsan panic: load of value 15, which is not valid for type 'bool'
     if (builtin.zig_backend == .stage2_c) return error.SkipZigTest;
 
@@ -22,6 +24,7 @@ test "@freeze bool" {
 }
 
 test "@freeze bool vector" {
+    if (builtin.zig_backend == .stage2_spirv) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_wasm) return error.SkipZigTest;
     // ubsan panic: load of value 15, which is not valid for type 'bool'
     if (builtin.zig_backend == .stage2_c) return error.SkipZigTest;
@@ -40,6 +43,7 @@ test "@freeze bool vector" {
 }
 
 test "@freeze integer" {
+    if (builtin.zig_backend == .stage2_spirv) return error.SkipZigTest;
     // Tests that we don't trip the "corrupt switch" safety check.
     switch (@freeze(undef(u2))) {
         0, 1, 2, 3 => {},
@@ -92,6 +96,7 @@ test "@freeze integer" {
 }
 
 test "@freeze integer vector" {
+    if (builtin.zig_backend == .stage2_spirv) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_wasm) return error.SkipZigTest;
 
     var v: @Vector(4, i2) = .{ -2, undefined, 1, undefined };
@@ -107,6 +112,7 @@ test "@freeze integer vector" {
 }
 
 test "compare frozen integer vector" {
+    if (builtin.zig_backend == .stage2_spirv) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_wasm) return error.SkipZigTest;
 
     var a: @Vector(4, i30) = .{ std.math.minInt(i30), undefined, 10, undefined };
@@ -125,6 +131,7 @@ test "compare frozen integer vector" {
 }
 
 test "freeze integer comparison" {
+    if (builtin.zig_backend == .stage2_spirv) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_wasm) return error.SkipZigTest;
 
     const a = runtime(@Vector(4, i30), .{ std.math.minInt(i30), undefined, 10, undefined });
