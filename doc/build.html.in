@@ -1488,6 +1488,14 @@ nasm<span class="sgr-0_2"> nasm-3.0.1-B_NnpQpTAAA25UxvqONakXtmj-a78PGe3xfgyDFget
   {#header_close#}
 
 {#header_open|Tooling#}
+{#header_open|Code Formatting#}
+<p>The {#link|Fmt#} step satisfies these use cases:</p>
+<ul>
+  <li>{#link|Checking source code format conformance#}</li>
+  <li>{#link|Adding a step that formats source code#}</li>
+</ul>
+{#header_close#}
+
 {#header_open|File System Watching#}
 <p>Pass <code>--watch</code> to <code>zig build</code> to enable file system watching. This
 causes the build system to stay running indefinitely until killed with Ctrl+C. During that time,
@@ -1617,9 +1625,18 @@ $ tree zig-out
   different target options, thereby doing {#link|Conflict Resolution via Namespacing#}.</p>
   {#header_close#}
 
-  {#header_open|Walking a directory during configuration#}
-  <p>TODO documentation</p>
-  {#header_close#}
+{#header_open|Walking a directory during configuration#}
+<p>TODO documentation</p>
+{#header_close#}
+
+{#header_open|Checking source code format conformance#}
+{#code|fmt_check/src/example.zig#}
+{#code|fmt_check/build.zig#}
+{#header_close#}
+
+{#header_open|Adding a step that formats source code#}
+{#code|fmt_do/build.zig#}
+{#header_close#}
 
   {#header_close#}
 
@@ -1697,7 +1714,13 @@ $ tree zig-out
   {#header_close#}
 
   {#header_open|Fmt#}
-  <p>TODO documentation</p>
+  <p><a href="./std/#std.Build.Step.Fmt">API Documentation</a></p>
+  <p>Ensures {#link|Code Formatting#} conforms to the standard style.</p>
+  <p>Usage examples:</p>
+  <ul>
+    <li>{#link|Checking source code format conformance#}</li>
+    <li>{#link|Adding a step that formats source code#}</li>
+  </ul>
   {#header_close#}
 
   {#header_open|InstallArtifact#}
