@@ -8,6 +8,7 @@
 //! https://sbarral.github.io/etf.
 
 const std = @import("../std.zig");
+const builtin = @import("builtin");
 const math = std.math;
 const Random = std.Random;
 
@@ -180,6 +181,9 @@ pub const ExpDist = distributions(f64).exponential;
 fn zigguratTests(comptime T: type) type {
     return struct {
         test "normal dist correctness" {
+            if ((@typeInfo(T).float.bits == 80 or @typeInfo(T).float.bits == 128) and
+                builtin.zig_backend == .stage2_x86_64 and builtin.os.tag == .windows)
+                return error.SkipZigTest; // https://codeberg.org/ziglang/zig/issues/35537#issuecomment-29724935
             const n = 10000;
             const p = 0.682689492136; // chance of `random.floatNorm` ∈ [-1.0, 1.0]
             const mu = n * p;
@@ -206,6 +210,9 @@ fn zigguratTests(comptime T: type) type {
             try std.testing.expect(in_range <= in_range_max);
         }
         test "exponential dist correctness" {
+            if ((@typeInfo(T).float.bits == 80 or @typeInfo(T).float.bits == 128) and
+                builtin.zig_backend == .stage2_x86_64 and builtin.os.tag == .windows)
+                return error.SkipZigTest; // https://codeberg.org/ziglang/zig/issues/35537#issuecomment-29724935
             const n = 10000;
             const p = 0.5; // chance of `random.floatExp` < @log(2.0)
             const mu = n * p;
