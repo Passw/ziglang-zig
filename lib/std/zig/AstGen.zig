@@ -10008,9 +10008,7 @@ fn bitBuiltin(
     operand_node: Ast.Node.Index,
     tag: Zir.Inst.Tag,
 ) InnerError!Zir.Inst.Ref {
-    const operand = try expr(gz, scope, .{ .rl = .none }, operand_node);
-    const result = try gz.addUnNode(tag, operand, node);
-    return rvalue(gz, ri, result, node);
+    return simpleUnOp(gz, scope, ri, node, .{ .rl = .none }, operand_node, tag);
 }
 
 fn divBuiltin(
