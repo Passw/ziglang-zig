@@ -4968,7 +4968,7 @@ fn buildBitCastFromUnsignedInt(fg: *FuncGen, dest_ty: Type, dest_has_padding: bo
     const done_block = try fg.wip.block(1, "bitCast.fromInt.done");
     const repeat_block = try fg.wip.block(1, "bitCast.fromInt.repeat");
 
-    const is_done = try fg.wip.icmp(.eq, elem_index, try o.builder.intValue(llvm_index_ty, len), "");
+    const is_done = try fg.wip.icmp(.eq, elem_index, try o.builder.intValue(llvm_index_ty, len - 1), "");
     _ = try fg.wip.brCond(is_done, done_block, repeat_block, .none);
 
     fg.wip.cursor = .{ .block = repeat_block };
