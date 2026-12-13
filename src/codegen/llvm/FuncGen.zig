@@ -2081,6 +2081,7 @@ fn airArrayToVector(fg: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder.
 fn buildVectorToArray(fg: *FuncGen, vector: Builder.Value, vector_ty: Type, elem_ty: Type, array_ty: Type) Allocator.Error!Builder.Value {
     const o = fg.object;
     const zcu = o.zcu;
+    const target = zcu.getTarget();
 
     assert(vector_ty.vectorLen(zcu) == array_ty.arrayLen(zcu));
     assert(vector_ty.childType(zcu).toIntern() == elem_ty.toIntern());
@@ -2098,7 +2099,9 @@ fn buildVectorToArray(fg: *FuncGen, vector: Builder.Value, vector_ty: Type, elem
     if ((try o.lowerType(elem_ty, .memory_access)) == (try o.lowerType(elem_ty, .as_value)) and
         // f80 has an unusual in-memory representation with padding bytes, so is
         // not eligible for this optimization
-        !(elem_ty.isRuntimeFloat() and elem_ty.floatBits(zcu.getTarget()) == 80))
+        !(elem_ty.isRuntimeFloat() and elem_ty.floatBits(zcu.getTarget()) == 80) and
+        // Workound for https://github.com/llvm/llvm-project/issues/257030
+        !target.cpu.arch.isAarch64())
     {
         try fg.store(alloca, .none, vector, vector_ty, .normal);
     } else {
