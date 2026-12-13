@@ -4915,21 +4915,8 @@ fn buildBitCastFromUnsignedInt(fg: *FuncGen, dest_ty: Type, dest_has_padding: bo
     const index_ty: Type = .i32;
     const llvm_index_ty = try o.lowerType(index_ty, .as_value);
 
-    const llvm_dest_ty = try o.lowerType(dest_ty, .in_memory);
-    const alignment = dest_ty.abiAlignment(zcu);
-    const array_ptr = try fg.buildAlloca(llvm_dest_ty, alignment.toLlvm());
-
     const elem_ty = dest_ty.childType(zcu);
     const elem_num_bits: u16 = @intCast(elem_ty.bitSize(zcu));
-
-    const len = dest_ty.arrayLenIncludingSentinel(zcu);
-    if (len == 1) {
-        const elem_ptr = try fg.ptraddScaled(array_ptr, try o.builder.intValue(llvm_index_ty, 0), elem_ty.abiSize(zcu));
-        const elem_has_padding = (elem_ty.zigTypeTag(zcu) == .array or elem_ty.zigTypeTag(zcu) == .vector) and elem_ty.childType(zcu).bitSize(zcu) != 8 * elem_ty.childType(zcu).abiSize(zcu);
-        const elem_val = try fg.buildBitCastFromUnsignedInt(elem_ty, elem_has_padding, uint_ty, uint_val);
-        try fg.store(elem_ptr, .none, elem_val, elem_ty, .normal);
-        return array_ptr;
-    }
 
     // As long as the child type cannot be nested, we can bitcast through a vector.
     if (elem_ty.zigTypeTag(zcu) != .array and elem_ty.zigTypeTag(zcu) != .vector) {
@@ -4941,6 +4928,19 @@ fn buildBitCastFromUnsignedInt(fg: *FuncGen, dest_ty: Type, dest_has_padding: bo
         var vector = try o.builder.poisonValue(llvm_vector_ty);
         vector = try fg.wip.cast(.bitcast, uint_val, llvm_vector_ty, "");
         return try fg.buildVectorToArray(vector, vector_ty, elem_ty, dest_ty);
+    }
+
+    const llvm_dest_ty = try o.lowerType(dest_ty, .in_memory);
+    const alignment = dest_ty.abiAlignment(zcu);
+    const array_ptr = try fg.buildAlloca(llvm_dest_ty, alignment.toLlvm());
+
+    const len = dest_ty.arrayLenIncludingSentinel(zcu);
+    if (len == 1) {
+        const elem_ptr = try fg.ptraddScaled(array_ptr, try o.builder.intValue(llvm_index_ty, 0), elem_ty.abiSize(zcu));
+        const elem_has_padding = (elem_ty.zigTypeTag(zcu) == .array or elem_ty.zigTypeTag(zcu) == .vector) and elem_ty.childType(zcu).bitSize(zcu) != 8 * elem_ty.childType(zcu).abiSize(zcu);
+        const elem_val = try fg.buildBitCastFromUnsignedInt(elem_ty, elem_has_padding, uint_ty, uint_val);
+        try fg.store(elem_ptr, .none, elem_val, elem_ty, .normal);
+        return array_ptr;
     }
 
     const loop_block = try fg.wip.block(2, "bitCast.fromInt.loop");
