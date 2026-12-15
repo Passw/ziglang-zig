@@ -97,39 +97,59 @@ pub const SelfInfoError = error{
 pub const simple_panic = @import("debug/simple_panic.zig");
 pub const no_panic = @import("debug/no_panic.zig");
 
-/// A fully-featured panic handler namespace which lowers all panics to calls to `panicFn`.
-/// Safety panics will use formatted printing to provide a meaningful error message.
+/// Returns a fully-featured panic handler namespace which lowers all panics to calls to `panicFn`.
+/// Safety panics will use a default formatted printing function to provide meaningful error message.
+///
+/// Use with `pub const panic = std.debug.FullPanic(myPanicFn);` in the root file.
+/// See also `std.debug.simple_panic`.
+///
 /// The signature of `panicFn` should match that of `defaultPanic`.
 pub fn FullPanic(comptime panicFn: fn ([]const u8, ?usize) noreturn) type {
     return struct {
         pub const call = panicFn;
+        pub fn callFormat(ra: ?usize, comptime format: []const u8, args: anytype) noreturn {
+            @branchHint(.cold);
+
+            const size = 0x1000;
+            const trunc_msg = "(msg truncated)";
+            var buf: [size + trunc_msg.len]u8 = undefined;
+            var bw: Writer = .fixed(buf[0..size]);
+            // a minor annoyance with this is that it will result in the NoSpaceLeft
+            // error being part of the @panic stack trace (but that error should
+            // only happen rarely)
+            const msg = if (bw.print(format, args)) |_| bw.buffered() else |_| blk: {
+                @memcpy(buf[size..], trunc_msg);
+                break :blk &buf;
+            };
+            std.builtin.panic.call(msg, ra);
+        }
         pub fn sentinelMismatch(expected: anytype, found: @TypeOf(expected)) noreturn {
             @branchHint(.cold);
-            std.debug.panicExtra(@returnAddress(), "sentinel mismatch: expected {any}, found {any}", .{
+            callFormat(@returnAddress(), "sentinel mismatch: expected {any}, found {any}", .{
                 expected, found,
             });
         }
         pub fn unwrapError(err: anyerror) noreturn {
             @branchHint(.cold);
-            std.debug.panicExtra(@returnAddress(), "attempt to unwrap error: {s}", .{@errorName(err)});
+            callFormat(@returnAddress(), "attempt to unwrap error: {s}", .{@errorName(err)});
         }
         pub fn outOfBounds(index: usize, len: usize) noreturn {
             @branchHint(.cold);
-            std.debug.panicExtra(@returnAddress(), "index out of bounds: index {d}, len {d}", .{ index, len });
+            callFormat(@returnAddress(), "index out of bounds: index {d}, len {d}", .{ index, len });
         }
         pub fn startGreaterThanEnd(start: usize, end: usize) noreturn {
             @branchHint(.cold);
-            std.debug.panicExtra(@returnAddress(), "start index {d} is larger than end index {d}", .{ start, end });
+            callFormat(@returnAddress(), "start index {d} is larger than end index {d}", .{ start, end });
         }
         pub fn inactiveUnionField(active: anytype, accessed: @TypeOf(active)) noreturn {
             @branchHint(.cold);
-            std.debug.panicExtra(@returnAddress(), "access of union field '{s}' while field '{s}' is active", .{
+            callFormat(@returnAddress(), "access of union field '{s}' while field '{s}' is active", .{
                 @tagName(accessed), @tagName(active),
             });
         }
         pub fn sliceCastLenRemainder(src_len: usize) noreturn {
             @branchHint(.cold);
-            std.debug.panicExtra(@returnAddress(), "slice length '{d}' does not divide exactly into destination elements", .{src_len});
+            callFormat(@returnAddress(), "slice length '{d}' does not divide exactly into destination elements", .{src_len});
         }
         pub fn reachedUnreachable() noreturn {
             @branchHint(.cold);
@@ -153,7 +173,7 @@ pub fn FullPanic(comptime panicFn: fn ([]const u8, ?usize) noreturn) type {
         }
         pub fn unexpectedErrorCode(err: anyerror) noreturn {
             @branchHint(.cold);
-            std.debug.panicExtra(@returnAddress(), "unexpected error code, found error.{s}", .{@errorName(err)});
+            callFormat(@returnAddress(), "unexpected error code, found error.{s}", .{@errorName(err)});
         }
         pub fn integerOutOfBounds() noreturn {
             @branchHint(.cold);
@@ -446,30 +466,16 @@ pub fn assertAligned(ptr: anytype, comptime alignment: std.mem.Alignment) void {
 /// Equivalent to `@panic` but with a formatted message.
 pub fn panic(comptime format: []const u8, args: anytype) noreturn {
     @branchHint(.cold);
-    panicExtra(@returnAddress(), format, args);
+    std.builtin.panic.callFormat(@returnAddress(), format, args);
 }
 
-/// Equivalent to `@panic` but with a formatted message and an explicitly provided return address
-/// which will be the first address in the stack trace.
+/// Deprecated; use `std.builtin.panic.callFormat`
 pub fn panicExtra(
     ret_addr: ?usize,
     comptime format: []const u8,
     args: anytype,
 ) noreturn {
-    @branchHint(.cold);
-
-    const size = 0x1000;
-    const trunc_msg = "(msg truncated)";
-    var buf: [size + trunc_msg.len]u8 = undefined;
-    var bw: Writer = .fixed(buf[0..size]);
-    // a minor annoyance with this is that it will result in the NoSpaceLeft
-    // error being part of the @panic stack trace (but that error should
-    // only happen rarely)
-    const msg = if (bw.print(format, args)) |_| bw.buffered() else |_| blk: {
-        @memcpy(buf[size..], trunc_msg);
-        break :blk &buf;
-    };
-    std.builtin.panic.call(msg, ret_addr);
+    std.builtin.panic.callFormat(ret_addr, format, args);
 }
 
 /// Non-zero whenever the program triggered a panic.

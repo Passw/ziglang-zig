@@ -10,6 +10,11 @@ pub fn call(_: []const u8, _: ?usize) noreturn {
     @trap();
 }
 
+pub fn callFormat(_: ?usize, comptime _: []const u8, _: anytype) noreturn {
+    @branchHint(.cold);
+    @trap();
+}
+
 pub fn sentinelMismatch(_: anytype, _: anytype) noreturn {
     @branchHint(.cold);
     @trap();
