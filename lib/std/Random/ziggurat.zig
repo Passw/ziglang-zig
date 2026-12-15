@@ -184,6 +184,8 @@ fn zigguratTests(comptime T: type) type {
             if ((@typeInfo(T).float.bits == 80 or @typeInfo(T).float.bits == 128) and
                 builtin.zig_backend == .stage2_x86_64 and builtin.os.tag == .windows)
                 return error.SkipZigTest; // https://codeberg.org/ziglang/zig/issues/35537#issuecomment-29724935
+            if (@typeInfo(T).float.bits == 16 and builtin.zig_backend == .stage2_llvm and builtin.cpu.arch.isWasm())
+                return error.SkipZigTest; // https://codeberg.org/ziglang/zig/issues/38038
             const n = 10000;
             const p = 0.682689492136; // chance of `random.floatNorm` ∈ [-1.0, 1.0]
             const mu = n * p;
@@ -213,6 +215,8 @@ fn zigguratTests(comptime T: type) type {
             if ((@typeInfo(T).float.bits == 80 or @typeInfo(T).float.bits == 128) and
                 builtin.zig_backend == .stage2_x86_64 and builtin.os.tag == .windows)
                 return error.SkipZigTest; // https://codeberg.org/ziglang/zig/issues/35537#issuecomment-29724935
+            if (@typeInfo(T).float.bits == 16 and builtin.zig_backend == .stage2_llvm and builtin.cpu.arch.isWasm())
+                return error.SkipZigTest; // https://codeberg.org/ziglang/zig/issues/38038
             const n = 10000;
             const p = 0.5; // chance of `random.floatExp` < @log(2.0)
             const mu = n * p;
