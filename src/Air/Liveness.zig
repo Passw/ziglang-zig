@@ -600,6 +600,7 @@ fn analyzeInst(
         .ptr_elem_ptr,
         .slice_elem_ptr,
         .slice,
+        .shuffle_runtime,
         => {
             const ty_pl = inst_datas[@backingInt(inst)].ty_pl;
             const extra = a.air.extraData(Air.Bin, ty_pl.payload).data;

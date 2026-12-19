@@ -610,6 +610,7 @@ fn genBody(self: *Self, body: []const Air.Inst.Index) InnerError!void {
             .select          => @panic("TODO try self.airSelect(inst)"),
             .shuffle_one     => @panic("TODO try self.airShuffleOne(inst)"),
             .shuffle_two     => @panic("TODO try self.airShuffleTwo(inst)"),
+            .shuffle_runtime => @panic("TODO try self.airShuffleRuntime(inst)"),
             .reduce          => @panic("TODO try self.airReduce(inst)"),
             .aggregate_init  => try self.airAggregateInit(inst),
             .union_init      => try self.airUnionInit(inst),

@@ -120,6 +120,7 @@ pub fn legalizeFeatures(_: *const std.Target) *const Air.Legalize.Features {
         .scalarize_reduce_optimized,
         .scalarize_shuffle_one,
         .scalarize_shuffle_two,
+        .scalarize_shuffle_runtime,
         .scalarize_select,
         .scalarize_mul_add,
 
@@ -416,6 +417,7 @@ fn genInst(cg: *CodeGen, inst: Air.Inst.Index) codegen.Error!void {
         .int_from_float_optimized_safe,
         .shuffle_one,
         .shuffle_two,
+        .shuffle_runtime,
         .cmp_lte_errors_len,
         .runtime_nav_ptr,
         .spirv_runtime_array_len,

@@ -44,6 +44,7 @@ pub fn legalizeFeatures(_: *const std.Target) ?*const Air.Legalize.Features {
 
             .scalarize_bit_cast_array = true,
             .scalarize_bit_cast_vector_non_elementwise = true,
+            .scalarize_shuffle_runtime = true,
         }),
     };
 }
@@ -2889,7 +2890,8 @@ fn genBodyInner(f: *Function, body: []const Air.Inst.Index) Error!void {
             // zig fmt: off
             .inferred_alloc, .inferred_alloc_comptime => unreachable,
 
-            // Possible because `Air.Legalize.scalarize_bit_cast_vector_non_elementwise` is enabled.
+            // Possible because `Air.Legalize.scalarize_bit_cast_vector_non_elementwise` and
+            // `Air.Legalize.scalarize_shuffle_runtime` are enabled.
             .legalize_vec_elem_val   => try airArrayElemVal(f, inst),
             .legalize_vec_store_elem => try airLegalizeVecStoreElem(f, inst),
             // No soft float legalizations are enabled.
@@ -3043,6 +3045,7 @@ fn genBodyInner(f: *Function, body: []const Air.Inst.Index) Error!void {
             .select           => try airSelect(f, inst),
             .shuffle_one      => try airShuffleOne(f, inst),
             .shuffle_two      => try airShuffleTwo(f, inst),
+            .shuffle_runtime  => unreachable, // legalize .scalarize_shuffle_runtime
             .reduce           => try airReduce(f, inst),
             .aggregate_init   => try airAggregateInit(f, inst),
             .union_init       => try airUnionInit(f, inst),

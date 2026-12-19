@@ -119,6 +119,7 @@ pub fn legalizeFeatures(_: *const std.Target) *const Air.Legalize.Features {
         .scalarize_reduce_optimized,
         .scalarize_shuffle_one,
         .scalarize_shuffle_two,
+        .scalarize_shuffle_runtime,
         .scalarize_select,
         .scalarize_mul_add,
 
@@ -1854,6 +1855,7 @@ fn genInst(cg: *CodeGen, inst: Air.Inst.Index) InnerError!void {
         .select => cg.airSelect(inst),
         .shuffle_one => cg.airShuffleOne(inst),
         .shuffle_two => cg.airShuffleTwo(inst),
+        .shuffle_runtime => unreachable, // legalize .scalarize_shuffle_runtime
         .reduce => cg.airReduce(inst),
         .aggregate_init => cg.airAggregateInit(inst),
         .union_init => cg.airUnionInit(inst),

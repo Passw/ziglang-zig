@@ -228,6 +228,7 @@ pub fn analyze(isel: *Select, air_body: []const Air.Inst.Index) !void {
         .slice,
         .slice_elem_ptr,
         .ptr_elem_ptr,
+        .shuffle_runtime,
         => {
             const ty_pl = air_data[@backingInt(air_inst_index)].ty_pl;
             const bin_op = isel.air.extraData(Air.Bin, ty_pl.payload).data;

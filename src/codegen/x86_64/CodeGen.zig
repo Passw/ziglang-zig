@@ -55,6 +55,7 @@ pub fn legalizeFeatures(_: *const std.Target) *const Air.Legalize.Features {
         .scalarize_cmp_vector_optimized,
         .scalarize_shuffle_one,
         .scalarize_shuffle_two,
+        .scalarize_shuffle_runtime,
         .scalarize_select,
 
         .scalarize_bit_cast_padded_elems,
@@ -2439,7 +2440,7 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) InnerError!void {
         try cg.inst_tracking.ensureUnusedCapacity(cg.gpa, 1);
         switch (air_tags[@backingInt(inst)]) {
             .select => try cg.airSelect(inst),
-            .shuffle_one, .shuffle_two => @panic("x86_64 TODO: shuffle_one/shuffle_two"),
+            .shuffle_one, .shuffle_two, .shuffle_runtime => @panic("x86_64 TODO: shuffle_one/shuffle_two/shuffle_runtime"),
 
             .arg => try cg.airArg(inst),
             .add, .add_optimized, .add_wrap => |air_tag| {
