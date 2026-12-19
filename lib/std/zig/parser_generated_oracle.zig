@@ -3123,6 +3123,8 @@ const Parser = struct {
             p.i = pos_0;
             if (try p.parseDOT() and try p.parseQUESTIONMARK()) break :blk_0 true;
             p.i = pos_0;
+            if (try p.parseDOT() and try p.parseLBRACKET() and try p.parseExpr() and try p.parseRBRACKET()) break :blk_0 true;
+            p.i = pos_0;
             if (try p.parseFnCallArguments()) break :blk_0 true;
             p.i = pos_0;
             break :blk_0 false;
@@ -3142,6 +3144,8 @@ const Parser = struct {
             if (try p.parseDOTASTERISK()) break :blk_0 true;
             p.i = pos_0;
             if (try p.parseDOT() and try p.parseQUESTIONMARK()) break :blk_0 true;
+            p.i = pos_0;
+            if (try p.parseDOT() and try p.parseLBRACKET()) break :blk_0 true;
             p.i = pos_0;
             if (try p.parseLPAREN()) break :blk_0 true;
             p.i = pos_0;

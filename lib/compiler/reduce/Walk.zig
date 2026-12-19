@@ -295,6 +295,7 @@ fn walkExpression(w: *Walk, node: Ast.Node.Index) Error!void {
         .switch_range,
         .@"orelse",
         .array_access,
+        .swizzle,
         => {
             const lhs, const rhs = ast.nodeData(node).node_and_node;
             try walkExpression(w, lhs);

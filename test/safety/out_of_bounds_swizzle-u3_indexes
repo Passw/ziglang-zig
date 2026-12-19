@@ -1,0 +1,27 @@
+#zig build-exe {
+--name test
+-Mroot=test.zig
+#}
+
+#write test.zig {
+const std = @import("std");
+
+pub fn panic(message: []const u8, stack_trace: ?*std.builtin.StackTrace, _: ?usize) noreturn {
+    _ = stack_trace;
+    if (std.mem.eql(u8, message, "index out of bounds: index 6, len 5")) {
+        std.process.exit(0);
+    }
+    std.process.exit(1);
+}
+
+pub fn main() !void {
+    var vector: @Vector(5, u8) = @splat(0);
+    var indexes: @Vector(3, u3) = .{ 4, 6, 5 };
+    _ = .{ &vector, &indexes };
+    const result = vector.[indexes];
+    _ = result;
+    return error.TestFailed;
+}
+#}
+#update
+#check exit "0"

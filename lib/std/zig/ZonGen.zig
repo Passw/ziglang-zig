@@ -249,6 +249,7 @@ fn expr(zg: *ZonGen, node: Ast.Node.Index, dest_node: Zoir.Node.Index) Allocator
         .error_value => try zg.addErrorNode(node, "errors are not available in ZON", .{}),
 
         .array_access => try zg.addErrorNode(node, "array indexing is not allowed in ZON", .{}),
+        .swizzle => try zg.addErrorNode(node, "swizzles are not allowed in ZON", .{}),
 
         .block_two,
         .block_two_semicolon,

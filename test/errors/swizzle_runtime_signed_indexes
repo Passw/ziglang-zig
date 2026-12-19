@@ -1,0 +1,19 @@
+#zig build-obj {
+--name test -fno-emit-bin
+-target wasm32-freestanding -fno-llvm
+-Mroot=test.zig
+#}
+
+#write test.zig {
+export fn entry() void {
+    var vector: @Vector(4, u8) = .{ 1, 2, 3, 4 };
+    var indexes: @Vector(2, i32) = .{ 0, 1 };
+    _ = .{ &vector, &indexes };
+    _ = vector.[indexes];
+}
+#}
+#update
+#check errors {
+test.zig:5:17: error: expected type 'usize', found 'i32'
+test.zig:5:17: note: unsigned 32-bit int cannot represent all possible signed 32-bit values
+#}

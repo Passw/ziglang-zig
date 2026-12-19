@@ -1,0 +1,15 @@
+#zig build-obj {
+--name test -fno-emit-bin
+-Mroot=test.zig
+#}
+
+#write test.zig {
+export fn entry() void {
+    const vector: @Vector(2147483649, u8) = undefined;
+    _ = vector.[.{2147483648}];
+}
+#}
+#update
+#check errors {
+test.zig:3:18: error: expression produces integer value '2147483648' which is too big for this compiler implementation to handle
+#}

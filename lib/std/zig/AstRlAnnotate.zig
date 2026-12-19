@@ -597,6 +597,12 @@ fn expr(astrl: *AstRlAnnotate, node: Ast.Node.Index, block: ?*Block, ri: ResultI
             _ = try astrl.expr(rhs, block, ResultInfo.type_only);
             return false;
         },
+        .swizzle => {
+            const lhs, const rhs = tree.nodeData(node).node_and_node;
+            _ = try astrl.expr(lhs, block, ResultInfo.none);
+            _ = try astrl.expr(rhs, block, ResultInfo.none);
+            return false;
+        },
         .@"comptime" => {
             // AstGen will emit an error if the scope is already comptime, so we can assume it is
             // not. This means the result location is not forwarded.

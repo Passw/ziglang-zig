@@ -717,6 +717,7 @@ fn expr(w: *Walk, scope: *Scope, parent_decl: Decl.Index, node: Ast.Node.Index) 
         .@"orelse",
         .array_type,
         .array_access,
+        .swizzle,
         .switch_range,
         => {
             const lhs, const rhs = ast.nodeData(node).node_and_node;

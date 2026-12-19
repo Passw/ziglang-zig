@@ -1,0 +1,23 @@
+#zig build-obj {
+--name test -fno-emit-bin
+-Mroot=test.zig
+#}
+
+#write test.zig {
+export fn element() void {
+    const vector: @Vector(4, u8) = .{ 1, 2, 3, 4 };
+    const indexes: @Vector(2, u8) = .{ 0, undefined };
+    _ = vector.[indexes];
+}
+export fn all() void {
+    const vector: @Vector(4, u8) = .{ 1, 2, 3, 4 };
+    const indexes: @Vector(2, u8) = undefined;
+    _ = vector.[indexes];
+}
+#}
+#update
+#check errors {
+test.zig:4:17: error: use of undefined value here causes illegal behavior
+test.zig:4:17: note: when computing vector element at index '1'
+test.zig:9:17: error: use of undefined value here causes illegal behavior
+#}

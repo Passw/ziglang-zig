@@ -22,6 +22,10 @@ test "Basic vector usage" {
     const d = a ++ b;
     try expectEqual(@Vector(8, i32), @TypeOf(d));
     try expectEqual(@Vector(8, i32){ 1, 2, 3, 4, 5, 6, 7, 8 }, d);
+
+    // Several elements can be selected at once with ".[]"
+    const e = d.[.{ 7, 0, 3 }];
+    try expectEqual(@Vector(3, i32){ 8, 1, 4 }, e);
 }
 
 test "Conversion between vectors, arrays, and slices" {

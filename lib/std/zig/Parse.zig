@@ -3232,6 +3232,20 @@ fn parseSuffixOp(p: *Parse, lhs: Node.Index) !?Node.Index {
                     p.nextToken(),
                 } },
             }),
+            .l_bracket => {
+                p.tok_i += 1;
+                const lbracket = p.nextToken();
+                const index_expr = try p.expectExpr();
+                _ = try p.expectToken(.r_bracket);
+                return try p.addNode(.{
+                    .tag = .swizzle,
+                    .main_token = lbracket,
+                    .data = .{ .node_and_node = .{
+                        lhs,
+                        index_expr,
+                    } },
+                });
+            },
             .l_brace => {
                 // this a misplaced `.{`, handle the error somewhere else
                 return null;

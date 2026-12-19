@@ -1,0 +1,16 @@
+#zig build-obj {
+--name test -fno-emit-bin
+-Mroot=test.zig
+#}
+
+#write test.zig {
+export fn entry() void {
+    const vector: @Vector(4, u8) = .{ 1, 2, 3, 4 };
+    _ = vector.[.{ 0, 4 }];
+}
+#}
+#update
+#check errors {
+test.zig:3:18: error: index 4 outside vector of length 4
+test.zig:3:18: note: when computing vector element at index '1'
+#}

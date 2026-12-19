@@ -3228,6 +3228,24 @@ test "zig fmt: indexing" {
     );
 }
 
+test "zig fmt: swizzle" {
+    try testTransform(
+        \\test {
+        \\    _ = a . [b];
+        \\    _ = a. // comment
+        \\        [b];
+        \\}
+        \\
+    ,
+        \\test {
+        \\    _ = a.[b];
+        \\    _ = a. // comment
+        \\        [b];
+        \\}
+        \\
+    );
+}
+
 test "zig fmt: struct declaration" {
     try testCanonical(
         \\const S = struct {

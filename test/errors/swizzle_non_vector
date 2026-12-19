@@ -1,0 +1,20 @@
+#zig build-obj {
+--name test -fno-emit-bin
+-Mroot=test.zig
+#}
+
+#write test.zig {
+export fn operand() void {
+    const array: [4]u8 = .{ 1, 2, 3, 4 };
+    _ = array.[.{ 0, 1 }];
+}
+export fn index() void {
+    const vector: @Vector(4, u8) = .{ 1, 2, 3, 4 };
+    _ = vector.[@as(usize, 0)];
+}
+#}
+#update
+#check errors {
+test.zig:3:9: error: expected vector; found "[4]u8"
+test.zig:7:17: error: expected vector; found "usize"
+#}

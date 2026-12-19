@@ -170,6 +170,10 @@ test "packed keyword" {
     try checkAgainstOracle("const T = packed struct{};");
 }
 
+test "swizzle" {
+    try checkAgainstOracle("test{_=a.[b];}");
+}
+
 fn checkAgainstOracle(source: [:0]const u8) !void {
     var fba_buf: [1 << 18]u8 = undefined;
     var fba: std.heap.FixedBufferAllocator = .init(&fba_buf);
