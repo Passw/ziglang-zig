@@ -41,6 +41,7 @@ const Builtin = @import("Builtin.zig");
 const dev = @import("dev.zig");
 const Module = @import("Module.zig");
 const libllvm = @import("codegen/llvm/lib.zig");
+const CabirGen = @import("CabirGen.zig");
 const debugLogScopeEnabled = @import("main.zig").debugLogScopeEnabled;
 
 pub const Config = @import("Compilation/Config.zig");
@@ -3209,6 +3210,13 @@ fn flush(comp: *Compilation, arena: Allocator) (Io.Cancelable || Allocator.Error
             } else {
                 return;
             }
+        }
+        if (comp.emit_cabir) |raw| {
+            const path = try comp.resolveEmitPathFlush(arena, .artifact, raw);
+            CabirGen.emit(comp.io, comp.gpa, path, zcu, &comp.link_diags) catch |err| switch (err) {
+                error.Canceled, error.OutOfMemory => |e| return e,
+                error.AlreadyReported => return,
+            };
         }
     }
     if (comp.bin_file) |lf| {

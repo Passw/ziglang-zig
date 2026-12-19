@@ -544,7 +544,7 @@ const compile_usage =
     \\  -fno-emit-llvm-ir         (default) Do not produce a .ll file with optimized LLVM IR
     \\  -femit-llvm-bc[=path]     Produce an optimized LLVM module as a .bc file (requires LLVM extensions)
     \\  -fno-emit-llvm-bc         (default) Do not produce an optimized LLVM module as a .bc file
-    \\  -femit-cabir[=path]       Produce a .cabir file.
+    \\  -femit-cabir[=path]       Produce a .cabir file. (experimental)
     \\  -fno-emit-cabir           (default) Do not produce a .cabir file.
     \\  -femit-h[=path]           Generate a C header file (.h)
     \\  -fno-emit-h               (default) Do not generate a C header file (.h)
