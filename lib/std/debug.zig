@@ -97,31 +97,29 @@ pub const SelfInfoError = error{
 pub const simple_panic = @import("debug/simple_panic.zig");
 pub const no_panic = @import("debug/no_panic.zig");
 
-/// Returns a fully-featured panic handler namespace which lowers all panics to calls to `panicFn`.
-/// Safety panics will use a default formatted printing function to provide meaningful error message.
+/// A fully-featured panic handler namespace which lowers all panics to calls to `panicFn`, using
+/// formatted printing to provide meaningful error messages.
 ///
-/// Use with `pub const panic = std.debug.FullPanic(myPanicFn);` in the root file.
-/// See also `std.debug.simple_panic`.
+/// The signature of `panicFn` matches that of `defaultPanic`.
 ///
-/// The signature of `panicFn` should match that of `defaultPanic`.
+/// Related:
+/// * `no_panic`
+/// * `simple_panic`
 pub fn FullPanic(comptime panicFn: fn ([]const u8, ?usize) noreturn) type {
     return struct {
         pub const call = panicFn;
-        pub fn callFormat(ra: ?usize, comptime format: []const u8, args: anytype) noreturn {
+        pub fn callFormat(first_return_address: ?usize, comptime format: []const u8, args: anytype) noreturn {
             @branchHint(.cold);
-
-            const size = 0x1000;
-            const trunc_msg = "(msg truncated)";
-            var buf: [size + trunc_msg.len]u8 = undefined;
-            var bw: Writer = .fixed(buf[0..size]);
-            // a minor annoyance with this is that it will result in the NoSpaceLeft
-            // error being part of the @panic stack trace (but that error should
-            // only happen rarely)
-            const msg = if (bw.print(format, args)) |_| bw.buffered() else |_| blk: {
-                @memcpy(buf[size..], trunc_msg);
-                break :blk &buf;
+            const trunc_text = "...";
+            var buffer: [0x1000]u8 = undefined;
+            var writer: Writer = .fixed(&buffer);
+            const message: []const u8 = if (writer.print(format, args)) |_| writer.buffered() else |_| m: {
+                // In this case, `NoSpaceLeft` will show up in the error return trace, which is
+                // accepted as a minor annoyance.
+                buffer[buffer.len - trunc_text.len ..].* = trunc_text.*;
+                break :m &buffer;
             };
-            std.builtin.panic.call(msg, ra);
+            call(message, first_return_address);
         }
         pub fn sentinelMismatch(expected: anytype, found: @TypeOf(expected)) noreturn {
             @branchHint(.cold);
@@ -466,16 +464,12 @@ pub fn assertAligned(ptr: anytype, comptime alignment: std.mem.Alignment) void {
 /// Equivalent to `@panic` but with a formatted message.
 pub fn panic(comptime format: []const u8, args: anytype) noreturn {
     @branchHint(.cold);
-    std.builtin.panic.callFormat(@returnAddress(), format, args);
+    std.lang.panic.callFormat(@returnAddress(), format, args);
 }
 
-/// Deprecated; use `std.builtin.panic.callFormat`
-pub fn panicExtra(
-    ret_addr: ?usize,
-    comptime format: []const u8,
-    args: anytype,
-) noreturn {
-    std.builtin.panic.callFormat(ret_addr, format, args);
+/// Deprecated; use `std.lang.panic.callFormat`. Removed after 0.18.0
+pub fn panicExtra(ret_addr: ?usize, comptime format: []const u8, args: anytype) noreturn {
+    std.lang.panic.callFormat(ret_addr, format, args);
 }
 
 /// Non-zero whenever the program triggered a panic.
@@ -863,7 +857,7 @@ pub const FormatStackTrace = struct {
 };
 
 /// Write a previously captured error return trace to `writer`, annotated with source locations.
-pub fn writeErrorReturnTrace(et: *const std.builtin.StackTrace, t: *Io.Terminal) Writer.Error!void {
+pub fn writeErrorReturnTrace(et: *const std.lang.StackTrace, t: *Io.Terminal) Writer.Error!void {
     // We take the slice by value, preventing the length from being mutated if an error occurs while
     // writing the stack trace.
     const len = @min(et.instruction_addresses.len, et.index);
@@ -940,7 +934,7 @@ pub fn dumpStackTrace(st: *const StackTrace) void {
 }
 
 /// A thin wrapper around `writeErrorReturnTrace` which writes to stderr and ignores write errors.
-pub fn dumpErrorReturnTrace(et: *const std.builtin.StackTrace) void {
+pub fn dumpErrorReturnTrace(et: *const std.lang.StackTrace) void {
     const io = std.Options.debug_io;
     const prev = io.swapCancelProtection(.blocked);
     defer _ = io.swapCancelProtection(prev);

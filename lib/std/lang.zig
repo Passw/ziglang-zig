@@ -1380,9 +1380,10 @@ pub const TestFn = struct {
 };
 
 /// This namespace is used by the Zig compiler to emit various kinds of safety panics.
-/// It can be overridden by making a public `panic` namespace in the root source file.
-/// See `std.debug.FullPanic` for a helper to generate a custom panic handler.
-/// Alternatively, see `std.debug.simple_panic` for a dedicated template.
+///
+/// It can be overridden by making a public `panic` namespace in the root source file. See
+/// `std.debug.FullPanic` for a helper to generate a custom panic handler. Alternatively, see
+/// `std.debug.simple_panic` for a dedicated template.
 pub const panic: type = p: {
     if (@hasDecl(root, "panic")) {
         if (@TypeOf(root.panic) != type) {

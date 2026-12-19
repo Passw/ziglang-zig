@@ -1,10 +1,11 @@
 //! This namespace can be used with `pub const panic = std.debug.simple_panic;` in the root file.
 //! It is used as default handler by zig on some targets.
 //!
-//! Since Zig does not have interfaces, this file serves as an example template
-//! for users to provide their own panic handling.
+//! This file serves as an example template for users to provide their own panic handling.
 //!
-//! As an alternative, see `std.debug.FullPanic`.
+//! Related:
+//! * `std.debug.FullPanic`
+//! * `std.debug.no_panic`
 
 const std = @import("../std.zig");
 
@@ -19,14 +20,13 @@ pub fn call(msg: []const u8, ra: ?usize) noreturn {
     @trap();
 }
 
-/// Prints without to stderr without formatting then traps.
+/// Prints only the format string to stderr then traps.
 ///
 /// Calls to `std.debug.panic` lower to calling this function.
 pub fn callFormat(ra: ?usize, comptime format: []const u8, args: anytype) noreturn {
     @branchHint(.cold);
-    _ = ra;
     _ = args;
-    call(format);
+    call(format, ra);
 }
 
 pub fn sentinelMismatch(expected: anytype, found: @TypeOf(expected)) noreturn {
