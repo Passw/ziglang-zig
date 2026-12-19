@@ -313,7 +313,7 @@ const Import = struct {
     symbol: Symbol.Index,
     addend_bits: u56,
 
-    const Addend = packed struct(u64) {
+    const Addend = bitpack struct(u64) {
         /// Stored directly in the bind fixup.
         fixup_bits: u8,
         /// Stored in the `Import`.
