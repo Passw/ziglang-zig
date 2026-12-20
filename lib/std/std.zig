@@ -238,5 +238,5 @@ test {
 }
 
 comptime {
-    lang.assert(@import("std") == @This()); // std lib tests require --zig-lib-dir
+    safety.assert(@import("std") == @This()); // std lib tests require --zig-lib-dir
 }
