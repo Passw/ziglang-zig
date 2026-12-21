@@ -3,7 +3,7 @@ const BufMap = std.BufMap;
 const mem = std.mem;
 const fs = std.fs;
 const InstallDirectoryOptions = std.Build.InstallDirectoryOptions;
-const assert = std.lang.assert;
+const assert = std.safety.assert;
 const Io = std.Io;
 
 const tests = @import("test/tests.zig");
