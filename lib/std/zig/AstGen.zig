@@ -9532,6 +9532,17 @@ fn builtinCall(
             _ = try gz.addExtendedNodeSmall(.deprecated, node, 0);
             return expr(gz, scope, ri, params[0]);
         },
+        .freeze => {
+            const result_loc: ResultInfo.Loc = if (try ri.rl.resultType(gz, node)) |dest_ty| .{
+                .ty = dest_ty,
+            } else .none;
+            const operand = try expr(gz, scope, .{ .rl = result_loc }, params[0]);
+            const result = try gz.addUnNode(.freeze, operand, node);
+            return switch (ri.rl) {
+                .ty => result, // rvalue would add instructions for a redundant coercion.
+                else => try rvalue(gz, ri, result, node),
+            };
+        },
 
         // zig fmt: off
         .has_decl  => return hasDeclOrField(gz, scope, ri, node, params[0], params[1], .has_decl),
@@ -9542,7 +9553,6 @@ fn builtinCall(
         .pop_count   => return bitBuiltin(gz, scope, ri, node, params[0], .pop_count),
         .byte_swap   => return bitBuiltin(gz, scope, ri, node, params[0], .byte_swap),
         .bit_reverse => return bitBuiltin(gz, scope, ri, node, params[0], .bit_reverse),
-        .freeze      => return bitBuiltin(gz, scope, ri, node, params[0], .freeze),
 
         .div_exact => return divBuiltin(gz, scope, ri, node, params[0], params[1], .div_exact),
         .div_floor => return divBuiltin(gz, scope, ri, node, params[0], params[1], .div_floor),
