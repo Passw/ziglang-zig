@@ -4012,6 +4012,7 @@ fn genInst(cg: *CodeGen, inst: Air.Inst.Index) Error!void {
         .splat => try cg.airSplat(inst),
         .shuffle_one => try cg.airShuffleOne(inst),
         .shuffle_two => try cg.airShuffleTwo(inst),
+        .shuffle_runtime => try cg.airShuffleRuntime(inst),
         .select => try cg.airSelect(inst),
         .memcpy => return cg.airMemcpy(inst),
         .memmove => return cg.airMemmove(inst),
@@ -8147,6 +8148,57 @@ fn airShuffleTwo(cg: *CodeGen, inst: Air.Inst.Index) !?Id {
     }
 
     const result_ty_id = try cg.resolveType(result_ty, .direct);
+    return try cg.constructComposite(result_ty_id, constituents);
+}
+
+fn airShuffleRuntime(cg: *CodeGen, inst: Air.Inst.Index) !?Id {
+    const zcu = cg.zcu;
+    const gpa = zcu.gpa;
+
+    const ty_pl = cg.air.instructions.items(.data)[@backingInt(inst)].ty_pl;
+    const extra = cg.air.extraData(Air.Bin, ty_pl.payload).data;
+    const result_ty = ty_pl.ty;
+    const result_ty_id = try cg.resolveType(result_ty, .direct);
+    const elem_ty_id = try cg.resolveType(result_ty.childType(zcu), .direct);
+    const vector_ty = cg.typeOf(extra.lhs);
+    const vector_ty_id = try cg.resolveType(vector_ty, .direct);
+    const vector_id = try cg.resolve(extra.lhs);
+    const index_ty = cg.typeOf(extra.rhs).childType(zcu);
+    const indexes_id = try cg.resolve(extra.rhs);
+
+    const scratch_top = cg.id_scratch.items.len;
+    defer cg.id_scratch.shrinkRetainingCapacity(scratch_top);
+    const constituents = try cg.id_scratch.addManyAsSlice(gpa, result_ty.vectorLen(zcu));
+
+    if (cg.isSpvVector(vector_ty)) {
+        for (constituents, 0..) |*id, i| {
+            id.* = cg.allocId();
+            try cg.body.emit(gpa, .OpVectorExtractDynamic, .{
+                .id_result_type = elem_ty_id,
+                .id_result = id.*,
+                .vector = vector_id,
+                .index = try cg.extractVectorComponent(index_ty, indexes_id, @intCast(i)),
+            });
+        }
+    } else {
+        const tmp_id = try cg.alloc(vector_ty_id, null);
+        try cg.body.emit(gpa, .OpStore, .{ .pointer = tmp_id, .object = vector_id });
+        const elem_ptr_ty_id = try cg.ptrType(elem_ty_id, .function);
+
+        for (constituents, 0..) |*id, i| {
+            const index_id = try cg.extractVectorComponent(index_ty, indexes_id, @intCast(i));
+            // Access chain indexes are signed.
+            const index = try cg.buildConvert(.usize, .init(index_ty, index_id));
+            const elem_ptr_id = try cg.accessChainId(elem_ptr_ty_id, tmp_id, &.{try index.materialize(cg)});
+            id.* = cg.allocId();
+            try cg.body.emit(gpa, .OpLoad, .{
+                .id_result_type = elem_ty_id,
+                .id_result = id.*,
+                .pointer = elem_ptr_id,
+            });
+        }
+    }
+
     return try cg.constructComposite(result_ty_id, constituents);
 }
 

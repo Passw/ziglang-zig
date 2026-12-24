@@ -6,7 +6,6 @@ test "swizzle u8" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleU8();
     try swizzleU8();
@@ -43,7 +42,6 @@ test "swizzle i32" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleI32();
     try swizzleI32();
@@ -65,7 +63,6 @@ test "swizzle u64" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleU64();
     try swizzleU64();
@@ -87,7 +84,6 @@ test "swizzle f32" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleF32();
     try swizzleF32();
@@ -131,7 +127,6 @@ test "swizzle bool" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleBool();
     try swizzleBool();
@@ -216,7 +211,6 @@ test "swizzle with more indexes than elements" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleMoreIndexesThanElements();
     try swizzleMoreIndexesThanElements();
@@ -241,7 +235,6 @@ test "swizzle bool with 16 indexes into 4 elements" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleBool16IndexesInto4Elements();
     try swizzleBool16IndexesInto4Elements();
@@ -264,7 +257,6 @@ test "swizzle with one index" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleOneIndex();
     try swizzleOneIndex();
@@ -300,7 +292,6 @@ test "swizzle with u2 indexes" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleU2Indexes();
     try swizzleU2Indexes();
@@ -321,7 +312,6 @@ test "swizzle with 8 u5 indexes into 16 elements" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzle8U5IndexesInto16Elements();
     try swizzle8U5IndexesInto16Elements();
@@ -343,7 +333,6 @@ test "swizzle with usize indexes" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleUsizeIndexes();
     try swizzleUsizeIndexes();
@@ -364,7 +353,6 @@ test "swizzle with u8 indexes into more than 256 elements" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleU8IndexesIntoMoreThan256Elements();
     try swizzleU8IndexesIntoMoreThan256Elements();
@@ -387,7 +375,6 @@ test "swizzle with u16 indexes into more than 256 elements" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleU16IndexesIntoMoreThan256Elements();
     try swizzleU16IndexesIntoMoreThan256Elements();
@@ -410,7 +397,6 @@ test "swizzle concatenated vectors" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleConcatenatedVectors();
     try swizzleConcatenatedVectors();
@@ -432,7 +418,6 @@ test "swizzle u16 truncated to u8" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleU16TruncatedToU8();
     try swizzleU16TruncatedToU8();
@@ -452,7 +437,6 @@ test "swizzle with array of indexes" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleArrayOfIndexes();
     try swizzleArrayOfIndexes();
@@ -473,7 +457,6 @@ test "swizzle with tuple of indexes" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleTupleOfIndexes();
     try swizzleTupleOfIndexes();
@@ -501,7 +484,6 @@ test "swizzle comptime-known vector" {
     if (builtin.zig_backend == .stage2_aarch64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_riscv64) return error.SkipZigTest;
     if (builtin.zig_backend == .stage2_sparc64) return error.SkipZigTest;
-    if (builtin.cpu.arch.isSpirv()) return error.SkipZigTest;
 
     try comptime swizzleComptimeKnownVector();
     try swizzleComptimeKnownVector();
