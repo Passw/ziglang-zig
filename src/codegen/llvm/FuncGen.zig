@@ -2032,6 +2032,7 @@ fn airArrayToSlice(self: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder
 fn buildArrayToVector(fg: *FuncGen, vector_ty: Type, elem_ty: Type, array_ty: Type, operand: Builder.Value) Allocator.Error!Builder.Value {
     const o = fg.object;
     const zcu = o.zcu;
+    const target = zcu.getTarget();
 
     // A by-ref vector is lowered as `[n x T]` with the same element representation as the array,
     // so the operand is already the result.
@@ -2042,7 +2043,9 @@ fn buildArrayToVector(fg: *FuncGen, vector_ty: Type, elem_ty: Type, array_ty: Ty
     if ((try o.lowerType(elem_ty, .memory_access)) == (try o.lowerType(elem_ty, .as_value)) and
         // f80 has an unusual in-memory representation with padding bytes, so is
         // not eligible for this optimization
-        !(elem_ty.isRuntimeFloat() and elem_ty.floatBits(zcu.getTarget()) == 80))
+        !(elem_ty.isRuntimeFloat() and elem_ty.floatBits(zcu.getTarget()) == 80) and
+        // Workaround for https://github.com/llvm/llvm-project/issues/194257
+        !target.cpu.has(.powerpc, .power10_vector))
     {
         return fg.load(operand, array_ty.abiAlignment(zcu), vector_ty, .normal);
     }
@@ -5130,6 +5133,7 @@ fn buildBitCastToByRef(fg: *FuncGen, dest_ty: Type, operand: Builder.Value) Allo
 fn airBitCast(fg: *FuncGen, inst: Air.Inst.Index, safety: bool) Allocator.Error!Builder.Value {
     const o = fg.object;
     const zcu = o.zcu;
+    const target = zcu.getTarget();
 
     const ty_op = fg.air.instructions.items(.data)[@backingInt(inst)].ty_op;
     const operand_ty = fg.typeOf(ty_op.operand);
@@ -5166,7 +5170,9 @@ fn airBitCast(fg: *FuncGen, inst: Air.Inst.Index, safety: bool) Allocator.Error!
         const dest_tag = dest_ty.zigTypeTag(zcu);
         const dest_has_padding = (dest_tag == .array or dest_tag == .vector) and dest_ty.childType(zcu).bitSize(zcu) != 8 * dest_ty.childType(zcu).abiSize(zcu);
         const sizes_match = dest_ty.abiSize(zcu) == operand_ty.abiSize(zcu);
-        if (involves_array and (!sizes_match or operand_has_padding or dest_has_padding)) {
+        // Workaround for https://github.com/llvm/llvm-project/issues/194257
+        const needs_powerpc_workaround = target.cpu.has(.powerpc, .power10_vector) and operand_tag == .array and dest_tag == .vector;
+        if (involves_array and (needs_powerpc_workaround or (!sizes_match or operand_has_padding or dest_has_padding))) {
             const uint_ty = try fg.pt.intType(.unsigned, @intCast(operand_ty.bitSize(zcu)));
             const uint_val = try fg.buildBitCastToUnsignedInt(operand_ty, operand);
             break :result try fg.buildBitCastFromUnsignedInt(dest_ty, dest_has_padding, uint_ty, uint_val);
