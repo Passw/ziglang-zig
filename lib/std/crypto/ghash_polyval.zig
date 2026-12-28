@@ -40,12 +40,14 @@ fn Hash(comptime endian: std.builtin.Endian, comptime shift_key: bool) type {
         const mul_algorithm = if (clmul == clmulSoft) .karatsuba else .schoolbook;
 
         hx: [pc_count]Precomp,
+        block_count: usize,
         acc: u128 = 0,
 
         leftover: usize = 0,
         buf: [block_length]u8 align(16) = undefined,
 
-        /// Initialize the GHASH state with a key, and a minimum number of block count.
+        /// Initialize the GHASH state with a key, and the expected number of blocks.
+        /// Hashing more blocks than expected is fine, but can be slower.
         pub fn initForBlockCount(key: *const [key_length]u8, block_count: usize) Self {
             var h = mem.readInt(u128, key[0..16], endian);
             if (shift_key) {
@@ -74,7 +76,7 @@ fn Hash(comptime endian: std.builtin.Endian, comptime shift_key: bool) type {
                     }
                 }
             }
-            return Self{ .hx = hx };
+            return Self{ .hx = hx, .block_count = block_count };
         }
 
         /// Initialize the GHASH state with a key.
@@ -270,7 +272,8 @@ fn Hash(comptime endian: std.builtin.Endian, comptime shift_key: bool) type {
 
             var i: usize = 0;
 
-            if (pc_count > 2 and msg.len >= agg_16_threshold * block_length) {
+            const agg_count = @min(msg.len / block_length, st.block_count);
+            if (pc_count > 2 and agg_count >= agg_16_threshold) {
                 // 16-blocks aggregated reduction
                 while (i + 256 <= msg.len) : (i += 256) {
                     var u = clmul128(acc ^ mem.readInt(u128, msg[i..][0..16], endian), st.hx[15 - 0]);
@@ -280,7 +283,7 @@ fn Hash(comptime endian: std.builtin.Endian, comptime shift_key: bool) type {
                     }
                     acc = reduce(u);
                 }
-            } else if (pc_count > 2 and msg.len >= agg_8_threshold * block_length) {
+            } else if (pc_count > 2 and agg_count >= agg_8_threshold) {
                 // 8-blocks aggregated reduction
                 while (i + 128 <= msg.len) : (i += 128) {
                     var u = clmul128(acc ^ mem.readInt(u128, msg[i..][0..16], endian), st.hx[7 - 0]);
@@ -431,11 +434,13 @@ test "ghash2" {
         while (i < m.len) : (i += 1) {
             m[i] = @as(u8, @truncate(i % 254 + 1));
         }
-        var st = Ghash.init(&key);
-        st.update(&m);
-        var out: [16]u8 = undefined;
-        st.final(&out);
-        try htest.assertEqual(tv.hash, &out);
+        for ([_]usize{ 0, 84, math.maxInt(usize) }) |block_count| {
+            var st = Ghash.initForBlockCount(&key, block_count);
+            st.update(&m);
+            var out: [16]u8 = undefined;
+            st.final(&out);
+            try htest.assertEqual(tv.hash, &out);
+        }
     }
 }
 
