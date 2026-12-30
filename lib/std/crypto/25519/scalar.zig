@@ -119,7 +119,7 @@ pub const Scalar = struct {
     /// Unpack a 64-byte representation of a scalar
     pub fn fromBytes64(bytes: [64]u8) Scalar {
         var scalar = ScalarDouble.fromBytes64(bytes);
-        return scalar.reduce(5);
+        return scalar.reduce(10);
     }
 
     /// Pack a scalar into bytes
@@ -889,4 +889,11 @@ test "64-bit reduction" {
     const bytes = field_order_s ++ @as([32]u8, @splat(0));
     const x = Scalar.fromBytes64(bytes);
     try std.testing.expect(x.isZero());
+}
+
+test "64-byte scalar with high bits set" {
+    const bytes: [64]u8 = @splat(0xff);
+    const expected = mem.readInt(u512, &bytes, .little) % field_order;
+    const x = Scalar.fromBytes64(bytes).toBytes();
+    try std.testing.expectEqual(expected, mem.readInt(u256, &x, .little));
 }
