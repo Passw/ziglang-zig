@@ -806,6 +806,11 @@ pub const Inst = struct {
         /// 3. operand_b: Ref             // guaranteed not to be an interned value
         /// See `unwrapShuffleTwo` for a way to load this tag's data..
         shuffle_two,
+        /// Constructs a vector by selecting elements from a vector based on a vector of indexes.
+        /// Each index is less than the length of the vector it selects from.
+        /// Uses the `ty_pl` field with payload `Bin`. `lhs` is the vector. `rhs` is the indexes, of an
+        /// unsigned integer type no wider than `usize`.
+        shuffle_runtime,
         /// Constructs a vector element-wise from `a` or `b` based on `pred`.
         /// Uses the `pl_op` field with `pred` as operand, and payload `Bin`.
         select,
@@ -1735,6 +1740,7 @@ pub fn typeOfIndex(air: *const Air, inst: Air.Inst.Index, ip: *const InternPool)
         .try_ptr_cold,
         .shuffle_one,
         .shuffle_two,
+        .shuffle_runtime,
         => return datas[@backingInt(inst)].ty_pl.ty,
 
         .not,
@@ -2134,6 +2140,7 @@ pub fn mustLower(air: Air, inst: Air.Inst.Index, ip: *const InternPool) bool {
         .splat,
         .shuffle_one,
         .shuffle_two,
+        .shuffle_runtime,
         .select,
         .is_named_enum_value,
         .tag_name,

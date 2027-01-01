@@ -296,6 +296,7 @@ fn verifyBody(self: *Verify, body: []const Air.Inst.Index) Error!void {
             .ptr_elem_ptr,
             .slice_elem_ptr,
             .slice,
+            .shuffle_runtime,
             => {
                 const ty_pl = data[@backingInt(inst)].ty_pl;
                 const extra = self.air.extraData(Air.Bin, ty_pl.payload).data;

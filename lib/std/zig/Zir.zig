@@ -1000,6 +1000,10 @@ pub const Inst = struct {
         /// Implements the `@shuffle` builtin.
         /// Uses the `pl_node` union field with payload `Shuffle`.
         shuffle,
+        /// Given a vector and a vector, array, or tuple of indexes, returns the vector of the
+        /// elements at those indexes.
+        /// Uses the `pl_node` union field. AST node is a.[b] syntax. Payload is `Bin`.
+        swizzle,
         /// Implements the `@atomicLoad` builtin.
         /// Uses the `pl_node` union field with payload `AtomicLoad`.
         atomic_load,
@@ -1306,6 +1310,7 @@ pub const Inst = struct {
                 .splat,
                 .reduce,
                 .shuffle,
+                .swizzle,
                 .atomic_load,
                 .atomic_rmw,
                 .atomic_store,
@@ -1591,6 +1596,7 @@ pub const Inst = struct {
                 .splat,
                 .reduce,
                 .shuffle,
+                .swizzle,
                 .atomic_load,
                 .atomic_rmw,
                 .mul_add,
@@ -1870,6 +1876,7 @@ pub const Inst = struct {
                 .splat = .pl_node,
                 .reduce = .pl_node,
                 .shuffle = .pl_node,
+                .swizzle = .pl_node,
                 .atomic_load = .pl_node,
                 .atomic_rmw = .pl_node,
                 .atomic_store = .pl_node,
@@ -4367,6 +4374,7 @@ fn findTrackableInner(
         .sub_sat,
         .subwrap,
         .switch_continue,
+        .swizzle,
         .tag_name,
         .tan,
         .trap,

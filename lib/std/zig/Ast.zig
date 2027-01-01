@@ -427,7 +427,7 @@ pub fn renderError(tree: Ast, parse_error: Error, w: *Writer) Writer.Error!void 
             });
         },
         .expected_suffix_op => {
-            return w.print("expected pointer dereference, optional unwrap, or field access, found '{s}'", .{
+            return w.print("expected pointer dereference, optional unwrap, field access, or swizzle, found '{s}'", .{
                 tree.tokenTag(parse_error.token + @intFromBool(parse_error.token_is_prev)).symbol(),
             });
         },
@@ -717,6 +717,7 @@ pub fn firstToken(tree: Ast, node: Node.Index) TokenIndex {
         .bool_or,
         .slice_open,
         .array_access,
+        .swizzle,
         .array_init_one,
         .array_init_one_comma,
         .switch_range,
@@ -1233,6 +1234,7 @@ pub fn lastToken(tree: Ast, node: Node.Index) TokenIndex {
         },
 
         .array_access,
+        .swizzle,
         .array_init_one,
         .container_field_align,
         => {
@@ -3327,6 +3329,10 @@ pub const Node = struct {
         ///
         /// The `main_token` field is the `[` token.
         array_access,
+        /// `lhs.[rhs]`.
+        ///
+        /// The `main_token` field is the `[` token.
+        swizzle,
         /// `lhs{rhs}`.
         ///
         /// The `main_token` field is the `{` token.

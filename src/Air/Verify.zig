@@ -940,6 +940,28 @@ fn body(verify: *Verify, body_insts: []const Air.Inst.Index) Error!void {
                     return verify.fail("trunc result type has more bits than operand");
             },
 
+            .shuffle_runtime => {
+                const ty_pl = data[@backingInt(inst)].ty_pl;
+                const bin = air.extraData(Air.Bin, ty_pl.payload).data;
+                const result_ty = ty_pl.ty;
+                const lhs_ty = air.typeOf(bin.lhs, ip);
+                const rhs_ty = air.typeOf(bin.rhs, ip);
+                if (lhs_ty.zigTypeTag(zcu) != .vector) return verify.fail("lhs is not a vector");
+                if (rhs_ty.zigTypeTag(zcu) != .vector) return verify.fail("rhs is not a vector");
+                if (result_ty.zigTypeTag(zcu) != .vector) return verify.fail("result is not a vector");
+                if (result_ty.childType(zcu).toIntern() != lhs_ty.childType(zcu).toIntern()) {
+                    return verify.fail("lhs/result element type mismatch");
+                }
+                if (result_ty.vectorLen(zcu) != rhs_ty.vectorLen(zcu)) return verify.fail("rhs/result vector len mismatch");
+                if (!rhs_ty.childType(zcu).isUnsignedInt(zcu)) return verify.fail("rhs is not a vector of unsigned integers");
+                if (rhs_ty.childType(zcu).intInfo(zcu).bits > zcu.getTarget().ptrBitWidth()) {
+                    return verify.fail("rhs elements are wider than usize");
+                }
+                for ([_]Type{ lhs_ty, rhs_ty, result_ty }) |ty| {
+                    if (ty.classify(zcu) != .runtime) return verify.fail("type lacks runtime bits or is comptime-only");
+                }
+            },
+
             .arg,
             .alloc,
             .ret_ptr,

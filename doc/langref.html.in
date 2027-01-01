@@ -1899,7 +1899,7 @@ const B = error{Two};
     higher precedence than all other operators. That set of operators has the following precedence table:
     </p>
 
-    <pre>{#syntax#}x() x[] x.y x.* x.?
+    <pre>{#syntax#}x() x[] x.y x.* x.? x.[]
 a!b
 x{}
 !x -x -%x ~x &x ?x try
@@ -2006,6 +2006,10 @@ array indexing syntax convert from vectors to scalars. Vectors also support assi
 from fixed-length arrays with comptime-known length.</p>
 <p> For rearranging elements within and between vectors, Zig provides the {#link|@shuffle#} and
 {#link|@select#} functions. </p>
+<p>A swizzle, {#syntax#}vector.[indexes]{#endsyntax#}, selects multiple elements from a vector at
+once. The indexes must be a vector with element type {#syntax#}usize{#endsyntax#}; the result is a
+new vector with one element for each index holding the element of {#syntax#}vector{#endsyntax#} at
+that index. Out of bounds indexing is safety-checked {#link|Illegal Behavior#}.</p>
 <p>Operations on vectors shorter than the target machine's native SIMD size will typically compile
 to single SIMD instructions, while vectors longer than the target machine's native SIMD size will
 compile to multiple SIMD instructions. If a given operation lacks SIMD instructions on the target
@@ -7683,13 +7687,13 @@ another node if it is strictly lower on the tree (having a directed path from on
 is inverted from classical precedence, but is closer to how a recursive descent parser views the
 grammar.</p>
 <pre><code>
-                    ┏━━━━━━━━━━━━━━━━━━━┓   
-                    ┃(expr)             ┃                  
-                    ┃x() x[] x.y x.* x.?┃                  
-                    ┃E!T                ┃                  
-                    ┃x{}                ┃                  
-                    ┃!x -x -%x ~x &x ?x ┃                  
-                    ┗━━━━━━━━━▲━━━━━━━━━┛                  
+                  ┏━━━━━━━━━━━━━━━━━━━━━━━━┓
+                  ┃(expr)                  ┃
+                  ┃x() x[] x.y x.* x.? x.[]┃
+                  ┃E!T                     ┃
+                  ┃x{}                     ┃
+                  ┃!x -x -%x ~x &x ?x      ┃
+                  ┗━━━━━━━━━━━▲━━━━━━━━━━━━┛
          ┌─────────────┬──────┴───────┬───────┬──┬──┬─┐         
          │             │              │       │  │  │ │         
   ┏━━━━━━┷━━━━━┓╭Non╌Chaining╮ ╭Non╌Chaining╮┏┷┓┏┷┓┏┷┓│         

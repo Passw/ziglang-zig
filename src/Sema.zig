@@ -1294,6 +1294,7 @@ fn analyzeBodyInner(
             .splat                        => try sema.zirSplat(block, inst),
             .reduce                       => try sema.zirReduce(block, inst),
             .shuffle                      => try sema.zirShuffle(block, inst),
+            .swizzle                      => try sema.zirSwizzle(block, inst),
             .atomic_load                  => try sema.zirAtomicLoad(block, inst),
             .atomic_rmw                   => try sema.zirAtomicRmw(block, inst),
             .mul_add                      => try sema.zirMulAdd(block, inst),
@@ -23789,6 +23790,118 @@ fn analyzeShuffle(
     }
 }
 
+fn zirSwizzle(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!Air.Inst.Ref {
+    const pt = sema.pt;
+    const zcu = pt.zcu;
+    const inst_data = sema.code.instructions.items(.data)[@backingInt(inst)].pl_node;
+    const extra = sema.code.extraData(Zir.Inst.Bin, inst_data.payload_index).data;
+    const src = block.nodeOffset(inst_data.src_node);
+    const vector_src = block.src(.{ .node_offset_bin_lhs = inst_data.src_node });
+    const indexes_src = block.src(.{ .node_offset_bin_rhs = inst_data.src_node });
+    const vector = sema.resolveInst(extra.lhs);
+    const uncoerced_indexes = sema.resolveInst(extra.rhs);
+
+    const vector_ty = sema.typeOf(vector);
+    if (vector_ty.zigTypeTag(zcu) != .vector) {
+        return sema.fail(block, vector_src, "expected vector; found {qf}", .{vector_ty.fmt(zcu)});
+    }
+    const vector_len = vector_ty.vectorLen(zcu);
+    const elem_ty = vector_ty.childType(zcu);
+    const indexes_len = try sema.coercedVectorLength(block, sema.typeOf(uncoerced_indexes), indexes_src);
+
+    if (indexes_len == 0) return .fromValue(try pt.aggregateValue(try pt.vectorType(.{
+        .len = 0,
+        .child = elem_ty.toIntern(),
+    }), &.{}));
+    if (vector_len == 0) return sema.fail(block, vector_src, "index into empty vector", .{});
+
+    if (sema.resolveValue(uncoerced_indexes) == null) {
+        return sema.analyzeShuffleRuntime(block, src, vector, vector_src, uncoerced_indexes, indexes_src);
+    }
+
+    const indexes = try sema.coerce(block, try pt.vectorType(.{
+        .len = indexes_len,
+        .child = .usize_type,
+    }), uncoerced_indexes, indexes_src);
+    const indexes_val = sema.resolveValue(indexes).?;
+    if (indexes_val.isUndef(zcu)) return sema.failWithUseOfUndef(block, indexes_src, null);
+
+    const mask_elems = try sema.arena.alloc(InternPool.Index, indexes_len);
+    for (mask_elems, 0..) |*mask_elem, elem_index| {
+        const index_val = try indexes_val.elemValue(pt, elem_index);
+        if (index_val.isUndef(zcu)) return sema.failWithUseOfUndef(block, indexes_src, elem_index);
+        const index = index_val.toUnsignedInt(zcu);
+        if (index >= vector_len) return sema.failWithOwnedErrorMsg(block, msg: {
+            const msg = try sema.errMsg(indexes_src, "index {d} outside vector of length {d}", .{ index, vector_len });
+            errdefer msg.destroy(sema.gpa);
+            try sema.errNote(indexes_src, msg, "when computing vector element at index '{d}'", .{elem_index});
+            break :msg msg;
+        });
+        mask_elem.* = (try pt.intValue(.i32, try sema.i32Cast(block, indexes_src, index))).toIntern();
+    }
+    const mask = try pt.aggregateValue(try pt.vectorType(.{
+        .len = indexes_len,
+        .child = .i32_type,
+    }), mask_elems);
+    return sema.analyzeShuffle(block, elem_ty, vector, vector_src, .undef, vector_src, mask, indexes_len, indexes_src);
+}
+
+fn analyzeShuffleRuntime(
+    sema: *Sema,
+    block: *Block,
+    src: LazySrcLoc,
+    vector: Air.Inst.Ref,
+    vector_src: LazySrcLoc,
+    uncoerced_indexes: Air.Inst.Ref,
+    indexes_src: LazySrcLoc,
+) CompileError!Air.Inst.Ref {
+    const pt = sema.pt;
+    const zcu = pt.zcu;
+    const ip = &zcu.intern_pool;
+
+    const vector_ty = sema.typeOf(vector);
+    const vector_len = vector_ty.vectorLen(zcu);
+    const uncoerced_indexes_ty = sema.typeOf(uncoerced_indexes);
+    const indexes_len: u32 = @intCast(uncoerced_indexes_ty.arrayLen(zcu));
+
+    try sema.requireRuntimeBlock(block, src, indexes_src);
+    try sema.validateRuntimeValue(block, vector_src, vector);
+
+    // Widening the indexes to `usize` makes the safety check longer.
+    const index_ty: Type = switch (ip.indexToKey(uncoerced_indexes_ty.toIntern())) {
+        inline .vector_type, .array_type => |sequence| index_ty: {
+            const elem_ty: Type = .fromInterned(sequence.child);
+            if (!elem_ty.isUnsignedInt(zcu)) break :index_ty .usize;
+            if (elem_ty.intInfo(zcu).bits > zcu.getTarget().ptrBitWidth()) break :index_ty .usize;
+            break :index_ty elem_ty;
+        },
+        .tuple_type => .usize,
+        else => unreachable,
+    };
+    const indexes_ty = try pt.vectorType(.{ .len = indexes_len, .child = index_ty.toIntern() });
+    const indexes = try sema.coerce(block, indexes_ty, uncoerced_indexes, indexes_src);
+
+    // An index type which cannot represent `vector_len` cannot be out of bounds.
+    if (block.wantSafety() and (try index_ty.maxIntScalar(pt, .usize)).toUnsignedInt(zcu) >= vector_len) {
+        const index_max = try sema.coerce(block, .usize, try block.addReduce(indexes, .Max), indexes_src);
+        try sema.addSafetyCheckIndexOob(block, src, index_max, try pt.intRef(.usize, vector_len), .cmp_lt);
+    }
+
+    const result_ty = try pt.vectorType(.{ .len = indexes_len, .child = vector_ty.childType(zcu).toIntern() });
+    if (try result_ty.onePossibleValue(pt)) |opv| return .fromValue(opv);
+
+    return block.addInst(.{
+        .tag = .shuffle_runtime,
+        .data = .{ .ty_pl = .{
+            .ty = result_ty,
+            .payload = try sema.addExtra(Air.Bin{
+                .lhs = vector,
+                .rhs = indexes,
+            }),
+        } },
+    });
+}
+
 fn zirSelect(sema: *Sema, block: *Block, extended: Zir.Inst.Extended.InstData) CompileError!Air.Inst.Ref {
     const pt = sema.pt;
     const zcu = pt.zcu;
@@ -27670,10 +27783,7 @@ fn elemVal(
             }
         },
         .array => return sema.elemValArray(block, src, indexable_src, indexable, elem_index_src, elem_index, oob_safety),
-        .vector => {
-            // TODO: If the index is a vector, the result should be a vector.
-            return sema.elemValVector(block, indexable_src, indexable, elem_index_src, elem_index);
-        },
+        .vector => return sema.elemValVector(block, indexable_src, indexable, elem_index_src, elem_index),
         .@"struct" => {
             // Tuple field access.
             const index_val = try sema.resolveConstDefinedValue(block, elem_index_src, elem_index, .{ .simple = .tuple_field_index });
@@ -34565,6 +34675,12 @@ fn usizeCast(sema: *Sema, block: *Block, src: LazySrcLoc, int: u64) CompileError
 /// is too big to fit.
 fn u32Cast(sema: *Sema, block: *Block, src: LazySrcLoc, int: u64) CompileError!u32 {
     return std.math.cast(u32, int) orelse return sema.fail(block, src, "expression produces integer value '{d}' which is too big for this compiler implementation to handle", .{int});
+}
+
+/// Used to convert a u64 value to an i32 value, emitting a compile error if the number
+/// is too big to fit.
+fn i32Cast(sema: *Sema, block: *Block, src: LazySrcLoc, int: u64) CompileError!i32 {
+    return std.math.cast(i32, int) orelse return sema.fail(block, src, "expression produces integer value '{d}' which is too big for this compiler implementation to handle", .{int});
 }
 
 /// Asserts that the layout of `union_ty` is already resolved.

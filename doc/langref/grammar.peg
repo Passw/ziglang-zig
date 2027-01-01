@@ -426,6 +426,7 @@ SuffixOp
      / DOT IDENTIFIER
      / DOTASTERISK
      / DOT QUESTIONMARK
+     / DOT LBRACKET Expr RBRACKET
      / FnCallArguments
 
 SuffixOpPrefix
@@ -433,6 +434,7 @@ SuffixOpPrefix
      / DOT IDENTIFIER
      / DOTASTERISK
      / DOT QUESTIONMARK
+     / DOT LBRACKET
      / LPAREN
 
 FnCallArguments <- LPAREN ExprList RPAREN

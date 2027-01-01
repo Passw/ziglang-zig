@@ -1558,6 +1558,7 @@ fn genBody(func: *Func, body: []const Air.Inst.Index) InnerError!void {
             .select          => try func.airSelect(inst),
             .shuffle_one     => try func.airShuffleOne(inst),
             .shuffle_two     => try func.airShuffleTwo(inst),
+            .shuffle_runtime => return func.fail("TODO: shuffle_runtime", .{}),
             .reduce          => try func.airReduce(inst),
             .aggregate_init  => try func.airAggregateInit(inst),
             .union_init      => try func.airUnionInit(inst),

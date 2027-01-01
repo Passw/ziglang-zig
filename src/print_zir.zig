@@ -415,6 +415,7 @@ const Writer = struct {
             .elem_ptr_load,
             .elem_ptr,
             .elem_val,
+            .swizzle,
             .array_type,
             .coerce_ptr_elem_ty,
             => try self.writePlNodeBin(stream, inst),

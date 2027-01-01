@@ -118,6 +118,7 @@ pub const Feature = enum {
     scalarize_reduce_optimized,
     scalarize_shuffle_one,
     scalarize_shuffle_two,
+    scalarize_shuffle_runtime,
     scalarize_select,
     scalarize_mul_add,
 
@@ -336,6 +337,7 @@ pub const Feature = enum {
             .reduce_optimized => .scalarize_reduce_optimized,
             .shuffle_one => .scalarize_shuffle_one,
             .shuffle_two => .scalarize_shuffle_two,
+            .shuffle_runtime => .scalarize_shuffle_runtime,
             .select => .scalarize_select,
             .mul_add => .scalarize_mul_add,
         };
@@ -1006,6 +1008,14 @@ fn legalizeBody(l: *Legalize, body_start: usize, body_len: usize) Error!void {
                     .soft_float => unreachable, // the operand is not a scalar
                 }
             },
+            .shuffle_runtime => {
+                const ty_pl = l.air_instructions.items(.data)[@backingInt(inst)].ty_pl;
+                switch (l.wantScalarizeOrSoftFloat(.shuffle_runtime, ty_pl.ty)) {
+                    .none => {},
+                    .scalarize => continue :inst l.replaceInst(inst, .block, try l.scalarizeBlockPayload(inst, .shuffle_runtime)),
+                    .soft_float => unreachable, // the operand is not a scalar
+                }
+            },
             .select => {
                 const pl_op = l.air_instructions.items(.data)[@backingInt(inst)].pl_op;
                 const bin = l.extraData(Air.Bin, pl_op.payload).data;
@@ -1106,7 +1116,7 @@ fn legalizeBody(l: *Legalize, body_start: usize, body_len: usize) Error!void {
     }
 }
 
-const ScalarizeForm = enum { un_op, ty_op, bin_op, pl_op_bin, cmp_vector, select };
+const ScalarizeForm = enum { un_op, ty_op, bin_op, pl_op_bin, cmp_vector, select, shuffle_runtime };
 fn scalarizeBlockPayload(l: *Legalize, orig_inst: Air.Inst.Index, form: ScalarizeForm) Error!Air.Inst.Data {
     const pt = l.pt;
     const zcu = pt.zcu;
@@ -1158,7 +1168,7 @@ fn scalarizeBlockPayload(l: *Legalize, orig_inst: Air.Inst.Index, form: Scalariz
     // needed to compute each result element for `form`.
     const inst_per_form: usize = switch (form) {
         .un_op, .ty_op => 2,
-        .bin_op, .cmp_vector => 3,
+        .bin_op, .cmp_vector, .shuffle_runtime => 3,
         .pl_op_bin => 4,
         .select => 7,
     };
@@ -1264,6 +1274,18 @@ fn scalarizeBlockPayload(l: *Legalize, orig_inst: Air.Inst.Index, form: Scalariz
             inst_data[@backingInt(elem_block_inst)].ty_pl.payload = try l.addBlockBody(elem_block.body());
 
             break :elem elem_block_inst.toRef();
+        },
+        .shuffle_runtime => elem: {
+            const orig_bin = l.extraData(Air.Bin, orig.data.ty_pl.payload).data;
+            const elem_index = loop.block.addBinOp(l, .legalize_vec_elem_val, orig_bin.rhs, index_val).toRef();
+            const elem_index_usize = switch (l.typeOf(elem_index).toIntern()) {
+                .usize_type => elem_index_usize: {
+                    _ = loop.block.stealCapacity(1);
+                    break :elem_index_usize elem_index;
+                },
+                else => loop.block.addTyOp(l, .int_cast, .usize, elem_index).toRef(),
+            };
+            break :elem loop.block.addBinOp(l, .legalize_vec_elem_val, orig_bin.lhs, elem_index_usize).toRef();
         },
     };
     _ = loop.block.stealCapacity(max_inst_per_form - inst_per_form);

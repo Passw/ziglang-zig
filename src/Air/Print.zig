@@ -310,6 +310,7 @@ const Writer = struct {
             .sub_with_overflow,
             .mul_with_overflow,
             .shl_with_overflow,
+            .shuffle_runtime,
             => try w.writeTyPlBin(s, inst),
 
             .call,

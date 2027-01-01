@@ -1,0 +1,20 @@
+#zig build-obj {
+--name test -fno-emit-bin
+-Mroot=test.zig
+#}
+
+#write test.zig {
+export fn entry() void {
+    comptime var x: u8 = 1;
+    const vector: @Vector(2, *const u8) = .{ &x, &x };
+    var indexes: @Vector(2, u8) = .{ 1, 0 };
+    _ = &indexes;
+    _ = vector.[indexes];
+}
+#}
+#update
+#check errors {
+test.zig:6:9: error: runtime value contains reference to comptime var
+test.zig:6:9: note: comptime var pointers are not available at runtime
+test.zig:2:14: note: 'runtime_value[0]' points to comptime var declared here
+#}

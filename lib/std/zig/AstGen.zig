@@ -380,6 +380,8 @@ const ResultInfo = struct {
         error_handling_expr,
         /// The expression is the right-hand side of a shift operation.
         shift_op,
+        /// The expression is the indexes of a swizzle.
+        swizzle_indexes,
         /// The expression is an argument in a function call.
         fn_arg,
         /// The expression is the right-hand side of an initializer for a `const` variable
@@ -556,6 +558,7 @@ fn lvalExpr(gz: *GenZir, scope: *Scope, node: Ast.Node.Index) InnerError!Zir.Ins
         .slice,
         .slice_open,
         .slice_sentinel,
+        .swizzle,
         .array_init_one,
         .array_init_one_comma,
         .array_init_dot_two,
@@ -1112,6 +1115,7 @@ fn expr(gz: *GenZir, scope: *Scope, ri: ResultInfo, node: Ast.Node.Index) InnerE
         .char_literal => return charLiteral(gz, ri, node),
         .error_set_decl => return errorSetDecl(gz, ri, node),
         .array_access => return arrayAccess(gz, scope, ri, node),
+        .swizzle => return swizzle(gz, scope, ri, node),
         .@"comptime" => return comptimeExprAst(gz, scope, ri, node),
         .@"switch", .switch_comma => return switchExpr(gz, scope, ri.br(), node, tree.fullSwitch(node).?, .none),
 
@@ -1528,7 +1532,7 @@ fn arrayInitExpr(
     }
 
     switch (ri.rl) {
-        .none => return arrayInitExprAnon(gz, scope, node, array_init.ast.elements),
+        .none => return arrayInitExprAnon(gz, scope, ri.ctx, node, array_init.ast.elements),
         .discard => {
             for (array_init.ast.elements) |elem_init| {
                 _ = try expr(gz, scope, .{ .rl = .discard }, elem_init);
@@ -1536,7 +1540,7 @@ fn arrayInitExpr(
             return Zir.Inst.Ref.void_value;
         },
         .ref, .ref_const => {
-            const result = try arrayInitExprAnon(gz, scope, node, array_init.ast.elements);
+            const result = try arrayInitExprAnon(gz, scope, ri.ctx, node, array_init.ast.elements);
             return gz.addUnTok(.ref, result, tree.firstToken(node));
         },
         .ref_coerced_ty => |ptr_ty_inst| {
@@ -1561,7 +1565,7 @@ fn arrayInitExpr(
             // We can't get elem pointers of an untyped inferred alloc, so must perform a
             // standard anonymous initialization followed by an rvalue store.
             // See corresponding logic in structInitExpr.
-            const result = try arrayInitExprAnon(gz, scope, node, array_init.ast.elements);
+            const result = try arrayInitExprAnon(gz, scope, ri.ctx, node, array_init.ast.elements);
             return rvalue(gz, ri, result, node);
         },
         .destructure => |destructure| {
@@ -1591,6 +1595,7 @@ fn arrayInitExpr(
 fn arrayInitExprAnon(
     gz: *GenZir,
     scope: *Scope,
+    ctx: ResultInfo.Context,
     node: Ast.Node.Index,
     elements: []const Ast.Node.Index,
 ) InnerError!Zir.Inst.Ref {
@@ -1601,8 +1606,12 @@ fn arrayInitExprAnon(
     });
     var extra_index = try reserveExtra(astgen, elements.len);
 
+    const elem_ri: ResultInfo = .{ .rl = switch (ctx) {
+        .swizzle_indexes => .{ .ty = .usize_type },
+        else => .none,
+    } };
     for (elements) |elem_init| {
-        const elem_ref = try expr(gz, scope, .{ .rl = .none }, elem_init);
+        const elem_ref = try expr(gz, scope, elem_ri, elem_init);
         astgen.extra.items[extra_index] = @backingInt(elem_ref);
         extra_index += 1;
     }
@@ -2868,6 +2877,7 @@ fn addEnsureResult(gz: *GenZir, maybe_unused_result: Zir.Inst.Ref, statement: As
             .splat,
             .reduce,
             .shuffle,
+            .swizzle,
             .atomic_load,
             .atomic_rmw,
             .mul_add,
@@ -6100,6 +6110,25 @@ fn arrayAccess(
             return rvalue(gz, ri, try gz.addPlNode(.elem_ptr_load, node, Zir.Inst.Bin{ .lhs = lhs, .rhs = rhs }), node);
         },
     }
+}
+
+fn swizzle(
+    gz: *GenZir,
+    scope: *Scope,
+    ri: ResultInfo,
+    node: Ast.Node.Index,
+) InnerError!Zir.Inst.Ref {
+    const astgen = gz.astgen;
+    const tree = astgen.tree;
+    const lhs_node, const rhs_node = tree.nodeData(node).node_and_node;
+    const lhs = try expr(gz, scope, .{ .rl = .none }, lhs_node);
+
+    const cursor = maybeAdvanceSourceCursorToMainToken(gz, node);
+
+    const rhs = try expr(gz, scope, .{ .rl = .none, .ctx = .swizzle_indexes }, rhs_node);
+    try emitDbgStmt(gz, cursor);
+
+    return rvalue(gz, ri, try gz.addPlNode(.swizzle, node, Zir.Inst.Bin{ .lhs = lhs, .rhs = rhs }), node);
 }
 
 fn simpleBinOp(
@@ -10534,6 +10563,7 @@ fn nodeMayEvalToError(tree: *const Ast, start_node: Ast.Node.Index) BuiltinFn.Ev
             .slice,
             .slice_open,
             .slice_sentinel,
+            .swizzle,
             .array_init_one,
             .array_init_one_comma,
             .array_init_dot_two,

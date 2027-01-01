@@ -679,11 +679,12 @@ fn renderExpression(r: *Render, node: Ast.Node.Index, _space: Space) Error!void 
             return renderCall(r, tree.fullCall(&buf, node).?, space);
         },
 
-        .array_access => {
+        .array_access, .swizzle => |tag| {
             const lhs, const rhs = tree.nodeData(node).node_and_node;
             const lbracket = tree.firstToken(rhs) - 1;
             const rbracket = tree.lastToken(rhs) + 1;
             try renderExpression(r, lhs, .none);
+            if (tag == .swizzle) try renderToken(r, lbracket - 1, .none); // .
             // One lien check must come after rendering lhs since it can influence
             // isLineOverIndented
             const one_line = tree.tokensOnSameLine(lbracket, rbracket) and

@@ -520,6 +520,7 @@ fn genBody(self: *FuncGen, body: []const Air.Inst.Index, coverage_point: Air.Cov
             .select         => try self.airSelect(inst),
             .shuffle_one    => try self.airShuffleOne(inst),
             .shuffle_two    => try self.airShuffleTwo(inst),
+            .shuffle_runtime => try self.airShuffleRuntime(inst),
             .aggregate_init => try self.airAggregateInit(inst),
             .union_init     => try self.airUnionInit(inst),
             .prefetch       => try self.airPrefetch(inst),
@@ -6652,6 +6653,73 @@ fn airShuffleTwo(fg: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder.Val
         try o.builder.vectorValue(llvm_mask_ty, mask_elems),
         "",
     );
+}
+
+fn airShuffleRuntime(fg: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder.Value {
+    const o = fg.object;
+    const zcu = o.zcu;
+
+    const ty_pl = fg.air.instructions.items(.data)[@backingInt(inst)].ty_pl;
+    const extra = fg.air.extraData(Air.Bin, ty_pl.payload).data;
+    const result_ty = ty_pl.ty;
+    const operand = try fg.resolveInst(extra.lhs);
+    var indexes = try fg.resolveInst(extra.rhs);
+
+    if (isByRef(result_ty, zcu)) {
+        const llvm_usize = try o.lowerType(.usize, .as_value);
+        const elem_ty = result_ty.childType(zcu);
+        const elem_size = elem_ty.abiSize(zcu);
+        const result_ptr = try fg.buildZigAlloca(result_ty, .none);
+        for (0..result_ty.vectorLen(zcu)) |elem_index| {
+            const index = try fg.wip.extractElement(indexes, try o.builder.intValue(.i32, elem_index), "");
+            const llvm_elem = try fg.ptraddScaled(
+                operand,
+                try fg.wip.conv(.unsigned, index, .unsigned, llvm_usize, ""),
+                elem_size,
+            );
+            const elem_ptr = try fg.ptraddConst(result_ptr, elem_index * elem_size);
+            try fg.store(elem_ptr, .none, llvm_elem, elem_ty, .normal);
+        }
+        return result_ptr;
+    }
+
+    const vector_len = fg.typeOf(extra.lhs).vectorLen(zcu);
+    const lengths_match = vector_len == result_ty.vectorLen(zcu);
+    const elem_bits = result_ty.childType(zcu).bitSize(zcu);
+    // On AArch64, LLVM's `tbl` from `u8` indexes assumes that the table has the result's type.
+    // https://github.com/llvm/llvm-project/issues/255168
+    const min_llvm_index_bits: u24 = switch (zcu.getTarget().cpu.arch) {
+        .aarch64, .aarch64be => if (lengths_match and elem_bits <= 8) 8 else 16,
+        else => 8,
+    };
+
+    // LLVM often scalarizes the shuffle if the index type is illegal or wider than the elements.
+    const index_bits = fg.typeOf(extra.rhs).childType(zcu).intInfo(zcu).bits;
+    const llvm_index_bits = std.math.ceilPowerOfTwoAssert(u24, @max(
+        min_llvm_index_bits,
+        @min(index_bits, @max(elem_bits, Type.smallestUnsignedBits(vector_len - 1))),
+    ));
+    const llvm_index_ty = try o.builder.intType(llvm_index_bits);
+    const llvm_indexes_ty = try o.builder.vectorType(.normal, result_ty.vectorLen(zcu), llvm_index_ty);
+    indexes = try fg.wip.conv(.unsigned, indexes, .unsigned, llvm_indexes_ty, "");
+
+    // LLVM often scalarizes the shuffle if the indexes come straight from a truncation.
+    if (llvm_index_bits < index_bits) {
+        const index_max = try o.builder.splatValue(llvm_indexes_ty, try o.builder.intConst(llvm_index_ty, vector_len - 1));
+        indexes = try fg.wip.callIntrinsic(.normal, .none, .umin, &.{llvm_indexes_ty}, &.{ indexes, index_max }, "");
+    }
+
+    // LLVM scalarizes a load of the indexes when its only uses are extracts.
+    indexes = try fg.wip.un(.freeze, indexes, "");
+
+    var result = try o.builder.poisonValue(try o.lowerType(result_ty, .as_value));
+    for (0..result_ty.vectorLen(zcu)) |elem_index| {
+        const llvm_elem_index = try o.builder.intValue(.i32, elem_index);
+        const index = try fg.wip.extractElement(indexes, llvm_elem_index, "");
+        const elem = try fg.wip.extractElement(operand, index, "");
+        result = try fg.wip.insertElement(result, elem, llvm_elem_index, "");
+    }
+    return result;
 }
 
 fn airReduce(fg: *FuncGen, inst: Air.Inst.Index, fast: Builder.FastMathKind) Allocator.Error!Builder.Value {
